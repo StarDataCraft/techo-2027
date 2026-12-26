@@ -11,6 +11,7 @@ const svg = (inner, box = '0 0 24 24', cls = '') => { const t = document.createE
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const wide = () => innerWidth >= 900 && innerHeight > 480;
+const flat = () => innerHeight <= 480 && innerWidth >= 540; // 手机横过来。只看高度不行：安卓弹出键盘时页面也会变矮
 if (isIOS) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1'; // 只是不让 iOS 点输入框时自动放大，双指缩放照常
 
 let map, chs = [], pn = 1, zoom = 1, placing = null, prefs = {}, pdfBuf = null;
@@ -117,7 +118,7 @@ const INK = 2100, small = () => W0 < 760;
 // focus：让页面上的 (cx, cy) 落在屏幕的 (vx, vy)
 function layout(z, focus) {
   const st = $('stage'), sw = st.clientWidth, sh = st.clientHeight, pad = wide() && sh > 480 ? 20 : 0, paper = $('paper');
-  W0 = Math.max(200, Math.min(sw - pad * 2 - (innerHeight <= 480 && sw > sh ? 144 : 0), (sh - pad * 2) * aspect)); zoom = Math.max(1, Math.min(7, z));
+  W0 = Math.max(200, Math.min(sw - pad * 2 - (flat() ? 144 : 0), (sh - pad * 2) * aspect)); zoom = Math.max(1, Math.min(7, z));
   const W = W0 * zoom, h = W / aspect; left = Math.max(0, (sw - W) / 2); topp = Math.max(0, (sh - h) / 2);
   paper.style.transform = ''; paper.style.width = W + 'px'; paper.style.height = h + 'px'; paper.style.margin = `${topp}px 0 ${zoom > 1.05 ? 80 : 0}px ${left}px`;
   $('ink').style.height = INK / aspect + 'px'; $('ink').style.transform = `scale(${W / INK})`;
@@ -225,11 +226,12 @@ function fill(s, page) {
   }
 }
 const isNum = v => typeof v === 'number';
-function setText(b, v) { b.classList.toggle('has', !!v); b.replaceChildren(...(v ? [el('span', { textContent: v })] : [])); }
+function setText(b, v) { b.classList.remove('cut'); b.classList.toggle('has', !!v); b.replaceChildren(...(v ? [el('span', { textContent: v })] : [])); }
 function fit(b) {
   const s = b.firstElementChild; if (!s || b.classList.contains('free') || s.tagName !== 'SPAN') return;
   const h = b.clientHeight; let z = Math.min(h * 0.62, INK * (b.f.one || b.f.center ? 0.0112 : 0.012));
   b.style.fontSize = z + 'px'; while (z > 11 && (s.scrollHeight > h + 1 || s.scrollWidth > b.clientWidth + 1)) b.style.fontSize = (z -= 1) + 'px';
+  b.classList.toggle('cut', s.scrollHeight > h + 4); // 写得太长，格子里放不下
 }
 function refresh() { fill($('ink'), page()); $('ink').querySelectorAll('.f.has').forEach(fit); }
 
@@ -243,16 +245,23 @@ function openSheet(id) {
 }
 function closeSheet(fromBack) {
   if (!openId) return; flush?.(); flush = null; $(openId).hidden = true; $('veil').hidden = true; openId = null; document.activeElement?.blur?.();
-  $('paper').querySelectorAll('.on').forEach(e => e.classList.remove('on')); $('stage').style.paddingBottom = '';
+  $('paper').querySelectorAll('.on').forEach(e => e.classList.remove('on')); $('stage').style.paddingBottom = ''; showing = null;
   if (pushed) { pushed = false; if (fromBack !== true) history.back(); }
 }
 addEventListener('popstate', () => { if (openId) closeSheet(true); });
 $('veil').onclick = () => closeSheet();
-function lift() { const v = window.visualViewport; if (!openId || !v || v.scale > 1.05) return; const k = Math.max(0, innerHeight - v.height - v.offsetTop); $(openId).style.bottom = k > 60 ? k + 'px' : ''; }
+function lift() {
+  const v = window.visualViewport; if (!openId || !v || v.scale > 1.05) return;
+  const k = Math.max(0, innerHeight - v.height - v.offsetTop); $(openId).style.bottom = k > 60 ? k + 'px' : '';
+  if (showing) showField(showing); // 键盘弹出来以后，正在写的那一格也要看得见
+}
+addEventListener('resize', () => { if (openId) lift(); });
 window.visualViewport?.addEventListener('resize', lift); window.visualViewport?.addEventListener('scroll', lift);
 addEventListener('visibilitychange', () => { if (document.hidden) flush?.(); }); addEventListener('pagehide', () => flush?.());
 const head = (t, x = '完成') => el('header', {}, el('h2', { id: 'shTitle', textContent: t }), x === '完成' ? el('span', { id: 'saved' }) : '', el('button', { className: 'x', textContent: x, onclick: () => closeSheet() }));
+let showing = null;
 function showField(key) {
+  showing = key;
   $('paper').querySelectorAll('.on').forEach(e => e.classList.remove('on'));
   const b = [...$('paper').querySelectorAll('.f')].find(e => e.key === key); if (!b) return; b.classList.add('on');
   const st = $('stage'); st.style.paddingBottom = '70vh'; const r = b.getBoundingClientRect(), q = st.getBoundingClientRect();

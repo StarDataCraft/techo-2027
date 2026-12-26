@@ -252,6 +252,7 @@ export function chapters(map) {
 export function findToday(chs, now) {
   const today = iso(now), weeks = chs.filter(g => g.kind === 'week');
   if (!weeks.length) return { where: 'none' };
+  if (now.getFullYear() < Y) return { where: 'before' }; // 12 月底那几天虽然和 1 月 1 日同一周，但手帐还没开始
   for (const g of weeks) { const i = g.panels.findIndex(p => p.date === today); if (i >= 0) return { where: 'day', g, i }; }
   const g = weeks.find(g => g.monday === iso(mondayOf(now)));
   if (g) { const i = g.panels.findIndex(p => p.id === 'review'); return { where: 'weekend', g, i: Math.max(0, i) }; }

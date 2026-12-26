@@ -24,7 +24,9 @@ function wrap(ctx, text, w) {
 function text(ctx, s, x, y, w, h, max, o = {}) {
   let size = max, ls;
   for (; ; size -= 0.5) { ctx.font = `${size}px ${FONT}`; ls = wrap(ctx, s, w); if (ls.length * size * 1.22 <= h || size <= 6) break; }
-  const lh = size * 1.22, top = o.mid ? y + (h - ls.length * lh) / 2 : y;
+  const lh = size * 1.22, room = Math.max(1, Math.floor((h + lh * 0.25) / lh));
+  if (ls.length > room) { ls = ls.slice(0, room); ls[room - 1] = ls[room - 1].slice(0, -1) + '…'; } // 放不下的不印到别的格子里
+  const top = o.mid ? y + (h - ls.length * lh) / 2 : y;
   ctx.textBaseline = 'middle'; ctx.textAlign = o.center ? 'center' : o.right ? 'right' : 'left';
   ls.forEach((l, i) => ctx.fillText(l, o.center ? x + w / 2 : o.right ? x + w : x, top + (i + 0.5) * lh));
 }
