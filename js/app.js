@@ -198,6 +198,21 @@ function clearAt(x, y) {
   }
   return [];
 }
+// 圈选：圈里有哪些打的字、打的勾、健康记录。test(x, y) 用的是“页宽 = 2100”的坐标
+function itemsIn(test) {
+  const r = $('paper').getBoundingClientRect(), k = INK / r.width, out = [], keys = new Set(), add = key => { const v = S.val(key); if (S.filled(S.entries.get(key)) && !keys.has(key)) { keys.add(key); out.push([key, v]); } };
+  for (const b of $('ink').querySelectorAll('.f')) {
+    if (!b.key) continue; const f = b.f;
+    if (f?.kind === 'health') {
+      const y = (f.y0 + f.y1) / 2 * INK / aspect, at = (x, key) => { if (x !== undefined && test(x * INK, y)) add(key); }, m = S.val(b.key + '.mood'), s = S.val(b.key + '.sleep');
+      if (isNum(m)) at(H.mood[m], b.key + '.mood'); if (isNum(s)) at(H.sleep[s], b.key + '.sleep'); for (let i = 0; i < 7; i++) at(H.tr(i), `${b.key}.t${i}`); at(0.87, b.key + '.memo'); continue;
+    }
+    if (!b.classList.contains('has')) continue;
+    const q = (b.firstElementChild?.tagName === 'SPAN' ? b.firstElementChild : b).getBoundingClientRect(); // 看字在哪里，不看格子有多大
+    if (test((q.left + q.width / 2 - r.left) * k, (q.top + q.height / 2 - r.top) * k)) add(b.key);
+  }
+  return out;
+}
 function askClear() {
   const { pens, rest } = written(), n = pens.length + rest.length;
   if (!n) return toast('这一页还没有写东西');
@@ -206,7 +221,7 @@ function askClear() {
     ...(pens.length && rest.length ? [b(`只清手写（${pens.length} 笔）`, pens), b(`只清打字和打勾（${rest.length} 处）`, rest)] : []), b(`全部清空（${[rest.length && rest.length + ' 处', pens.length && pens.length + ' 笔手写'].filter(Boolean).join('、')}）`, [...rest, ...pens]));
   openSheet('sheet');
 }
-const ink = initInk({ redraw: () => refresh(), clearAt, askClear, $, S, put, toast, prefs, savePrefs, scope: () => pageScope(page()), tag: () => pageTag(page()), fields: () => pageFields(page()), aspect: () => aspect, small, zoomAt, isZoomed: () => zoom > 1.05,
+const ink = initInk({ redraw: () => refresh(), clearAt, itemsIn, askClear, $, S, put, toast, prefs, savePrefs, scope: () => pageScope(page()), tag: () => pageTag(page()), fields: () => pageFields(page()), aspect: () => aspect, small, zoomAt, isZoomed: () => zoom > 1.05,
   renderCrop: (crop, px) => renderCrop(pn, crop, px), relayout, today: () => chapterDay(), enter: () => { if (small() && zoom < 1.05) $('zoom').onclick(); },
   onToggle: (on, erase) => { $('tip').hidden = true; if (on && erase) toast(small() ? '点一下要清掉的字；两根手指可以拖动' : '点一下要清掉的字，手写擦过去就没了'); else if (on && !prefs.drawn) { prefs.drawn = 1; savePrefs(); toast(small() ? '点上面选一格，在下面放大了写' : '直接在页面上写，两根手指可以放大'); } } });
 

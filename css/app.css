@@ -85,7 +85,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #inkbar svg{width:20px;height:20px}#inkbar [aria-pressed=true]{background:var(--night);color:#fff}#inkbar button:disabled{opacity:.3}
 #inkbar .dot::before{content:"";width:24px;height:24px;border-radius:50%;background:var(--c)}
 #inkbar .dot[aria-pressed=true],#inkbar .wid[aria-pressed=true]{background:#dbe4f3;box-shadow:inset 0 0 0 2px var(--night)}
-#inkbar p{grid-column:span 4;margin:0;align-self:center;font-size:14px;color:var(--soft);padding-left:8px;line-height:1.3}
+#inkbar .way{grid-column:span 2;background:var(--mist);font-size:15px;color:var(--ink)}
 #inkbar .all{grid-column:span 3;background:#fbe9e7;color:#a3271f;font-size:15px;font-weight:600}
 #inkbar .wid i{display:block;width:26px;border-radius:9px;background:var(--ink)}
 #inkbar [data-id=ok]{color:var(--teal);font-weight:600}

@@ -96,7 +96,7 @@ const COLOR = { '#23408f': '蓝色', '#22252e': '黑色', '#c2362b': '红色', '
 export function initInk(h) {
   // h：app.js 给的工具 { $, S, put, toast, prefs, savePrefs, page, scope, tag, fields, aspect, small, zoomAt, isZoomed, renderCrop, onToggle }
   const { $, S } = h, NS = 'http://www.w3.org/2000/svg', st = $('stage'), svg = $('strokes'), g = $('inkg'), live = $('live'), pad = $('padBox'), padSvg = $('padSvg'), padLive = $('padLive');
-  let on = false, tool = 'pen', erasing = false, cur = null, box = null, undo = [], redo = [], seq = 0, penAt = -1e4, penDown = false, seen = false;
+  let on = false, tool = 'pen', erasing = false, lasso = false, cur = null, box = null, undo = [], redo = [], seq = 0, penAt = -1e4, penDown = false, seen = false;
   const set = () => { h.prefs.ink ||= { pc: 0, pw: 1, hc: 0, hw: 1 }; return h.prefs.ink; };
   const H = () => UNIT / h.aspect(), pre = () => `${h.scope()}|ink.${h.tag()}.`;
   const strokes = () => { const p = pre(), o = []; for (const [k, e] of S.entries) if (k.startsWith(p) && S.filled(e)) o.push([k, e.v]); return o.sort((a, b) => (a[0] < b[0] ? -1 : 1)); };
@@ -134,7 +134,7 @@ export function initInk(h) {
 
   function begin(s, e) {
     const r = s.rect(), p = set(), hl = tool === 'hl'; sizeCanvas(s.cv, s.el);
-    cur = { s, r, id: e.pointerId, k: s.k(r), o: s.org(r), raw: [], gone: [], x: e.clientX, y: e.clientY, far: 0, R: e.pointerType === 'touch' ? 13 : 7, erase: erasing || (e.pointerType === 'pen' && (e.buttons & 32)), v: { k: hl ? 'hl' : 'pen', c: hl ? LIGHTS[p.hc] : PENS[p.pc], w: hl ? WHL[p.hw] : WPEN[p.pw], f: !hl && e.pointerType === 'pen' ? 1 : 0 } };
+    cur = { s, r, lasso, id: e.pointerId, k: s.k(r), o: s.org(r), raw: [], gone: [], x: e.clientX, y: e.clientY, far: 0, R: e.pointerType === 'touch' ? 13 : 7, erase: erasing || (e.pointerType === 'pen' && (e.buttons & 32)), v: { k: hl ? 'hl' : 'pen', c: hl ? LIGHTS[p.hc] : PENS[p.pc], w: hl ? WHL[p.hw] : WPEN[p.pw], f: !hl && e.pointerType === 'pen' ? 1 : 0 } };
     try { s.el.setPointerCapture(e.pointerId); } catch { /* 有的浏览器不支持 */ }
     move(e);
   }
@@ -144,18 +144,30 @@ export function initInk(h) {
       const [x, y] = c.s.map(c.r, q.clientX, q.clientY), l = c.raw[c.raw.length - 1];
       if (l && Math.hypot(x - l[0], y - l[1]) * c.k < 0.35) { if (q.pressure > l[2]) l[2] = q.pressure; continue; }
       c.raw.push([x, y, c.v.f ? q.pressure : 0.5]);
-      if (c.erase) rub(c, l || [x, y], [x, y]);
+      if (c.erase && !c.lasso) rub(c, l || [x, y], [x, y]);
     }
-    c.far = Math.max(c.far, Math.hypot(e.clientX - c.x, e.clientY - c.y)); if (c.erase) ring(c, e);
+    c.far = Math.max(c.far, Math.hypot(e.clientX - c.x, e.clientY - c.y)); if (c.erase) c.lasso ? loop(c) : ring(c, e);
     if (!c.erase && !c.raf) c.raf = requestAnimationFrame(() => cur === c && paintLive());
   }
   function end(e, cancel) {
     const c = cur; if (!c || (e && e.pointerId !== c.id)) return; cur = null; cancelAnimationFrame(c.raf);
     // 点一下（没有拖）又没碰到手写：清掉那里打的字、打的勾
-    if (c.erase) { wipe(c.s); if (!cancel && !c.gone.length && c.far < 10 && c.s === main) c.gone.push(...h.clearAt(c.x, c.y)); if (c.gone.length) did({ add: [], del: c.gone }); return; }
+    if (c.erase && c.lasso && c.far >= 10) { wipe(c.s); if (!cancel) inside(c); return; }
+    if (c.erase) { wipe(c.s); if (c.lasso && !cancel) rub(c, c.raw[0], c.raw[0]); if (!cancel && !c.gone.length && c.far < 10 && c.s === main) c.gone.push(...h.clearAt(c.x, c.y)); if (c.gone.length) did({ add: [], del: c.gone }); return; }
     if (cancel || !c.raw.length) return wipe(c.s);
     const v = { ...c.v, d: encode(thin(smooth(c.raw, 0.33 / c.k), 0.12 / c.k)) }, k = `${pre()}${Date.now().toString(36)}${(seq++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 4)}`;
     add(k, v); wipe(c.s); save(k, v); did({ add: [[k, v]], del: [] }); // 每写完一笔马上存
+  }
+  // 圈选：画出来的圈
+  function loop(c) {
+    const x = c.s.cv.getContext('2d'), d = window.devicePixelRatio || 1; wipe(c.s); x.setTransform(c.k * d, 0, 0, c.k * d, c.o[0] * d, c.o[1] * d);
+    x.beginPath(); c.raw.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); x.globalAlpha = 1; x.fillStyle = '#a3271f1c'; x.fill(); x.setLineDash([7 / c.k, 5 / c.k]); x.lineWidth = 2 / c.k; x.strokeStyle = '#a3271f'; x.stroke(); x.setLineDash([]);
+  }
+  // 清掉圈里的：一笔有六成以上在圈里才算，所以圈歪一点不会带走旁边的字
+  function inside(c) {
+    const g = c.raw, test = (x, y) => { let t = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if ((g[i][1] > y) !== (g[j][1] > y) && x < (g[j][0] - g[i][0]) * (y - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) t = !t; return t; };
+    const list = strokes().filter(([, v]) => { const p = curve(decode(v.d)), n = p.filter(q => test(q[0], q[1])).length; return n >= p.length * 0.6; });
+    list.push(...h.itemsIn(test)); if (list.length) clear(list, '圈里的清掉了'); else h.toast('圈里没有写过的内容');
   }
   function ring(c, e) { const x = c.s.cv.getContext('2d'), d = window.devicePixelRatio || 1, q = c.s.cv.getBoundingClientRect(); wipe(c.s); x.setTransform(d, 0, 0, d, 0, 0); x.globalAlpha = 1; x.beginPath(); x.arc(e.clientX - q.left, e.clientY - q.top, c.R, 0, 7); x.fillStyle = '#ffffffb0'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#14224f'; x.stroke(); }
   // 橡皮：碰到哪一笔就擦掉哪一笔
@@ -263,12 +275,13 @@ export function initInk(h) {
   }
   // 用橡皮时，第二排换成说明和“清空这一页”
   function wipeRow() {
-    const t = document.createElement('p'), b = document.createElement('button'); t.textContent = '点字就清掉，手写擦一下'; b.type = 'button'; b.className = 'all'; b.textContent = '清空这一页'; b.onclick = () => h.askClear(); return [t, b];
+    const mk = (t, c, fn, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = c; b.textContent = t; if (on !== undefined) b.setAttribute('aria-pressed', on); b.onclick = fn; return b; };
+    return [mk('点或擦', 'way', () => { lasso = false; bar(); h.toast('点一下要清掉的字，手写擦过去就没了'); }, !lasso), mk('圈选', 'way', () => { lasso = true; bar(); h.toast('圈住要清掉的地方，松手就清'); }, lasso), mk('清空这一页', 'all', () => h.askClear())];
   }
   // 清掉一批内容，算一步，可以一次撤销
-  function clear(list) { for (const [k] of list) save(k, ''); redraw(); if (list.length) { did({ add: [], del: list }); const a = undo[undo.length - 1]; h.toast('已清空', '撤销', () => { if (undo[undo.length - 1] === a) step(undo, redo, true); }); } }
+  function clear(list, msg = '已清空') { for (const [k] of list) save(k, ''); redraw(); if (list.length) { did({ add: [], del: list }); const a = undo[undo.length - 1]; h.toast(msg, '撤销', () => { if (undo[undo.length - 1] === a) step(undo, redo, true); }); } }
   function toggle(v = !on, erase = false) {
-    if (v === on) return; if (cur) end(null, true); on = v; erasing = v && erase; fingers.clear(); pan = null; undo = []; redo = []; st.classList.toggle('draw', on); $('app').classList.toggle('drawing', on); $('inkbar').hidden = !on; live.hidden = !on;
+    if (v === on) return; if (cur) end(null, true); on = v; erasing = v && erase; lasso = false; fingers.clear(); pan = null; undo = []; redo = []; st.classList.toggle('draw', on); $('app').classList.toggle('drawing', on); $('inkbar').hidden = !on; live.hidden = !on;
     if (on) { bar(); h.enter(); if (h.small() && !seen && !erase) openPad(); else h.relayout(); } else { if (box) { box = null; pad.hidden = true; $('aim').style.display = 'none'; } h.relayout(); }
     h.onToggle(on, erase);
   }
