@@ -22,10 +22,13 @@ function toast(msg, act, fn) {
   if (act) t.append(el('button', { textContent: act, onclick: () => { t.classList.remove('show'); fn(); } }));
   t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), act ? 6000 : 3200);
 }
-let edits = 0;
+let edits = 0, lastKey = '', failed = false, saveNo = 0;
+const state = t => { const e = $('saved'); if (e) { e.textContent = t; e.classList.toggle('bad', failed); } };
 async function put(k, v) {
-  try { await S.put(k, v); edits++; S.setKV('edits', edits).catch(() => {}); }
-  catch { toast('这次没有保存成功，可能是手机空间不够了'); }
+  if (k !== lastKey) { lastKey = k; edits++; S.setKV('edits', edits).catch(() => {}); }
+  const mine = ++saveNo; state('正在保存…');
+  try { await S.put(k, v); failed = false; if (mine === saveNo) state('已保存'); }
+  catch { failed = true; state('没有保存成功'); toast('这次没有保存成功，可能是手机空间不够了'); }
 }
 const savePrefs = () => S.setKV('prefs', prefs).catch(() => {});
 async function saveFile(blob, name) {
@@ -248,7 +251,7 @@ $('veil').onclick = () => closeSheet();
 function lift() { const v = window.visualViewport; if (!openId || !v || v.scale > 1.05) return; const k = Math.max(0, innerHeight - v.height - v.offsetTop); $(openId).style.bottom = k > 60 ? k + 'px' : ''; }
 window.visualViewport?.addEventListener('resize', lift); window.visualViewport?.addEventListener('scroll', lift);
 addEventListener('visibilitychange', () => { if (document.hidden) flush?.(); }); addEventListener('pagehide', () => flush?.());
-const head = (t, x = '完成') => el('header', {}, el('h2', { id: 'shTitle', textContent: t }), el('button', { className: 'x', textContent: x, onclick: () => closeSheet() }));
+const head = (t, x = '完成') => el('header', {}, el('h2', { id: 'shTitle', textContent: t }), x === '完成' ? el('span', { id: 'saved' }) : '', el('button', { className: 'x', textContent: x, onclick: () => closeSheet() }));
 function showField(key) {
   $('paper').querySelectorAll('.on').forEach(e => e.classList.remove('on'));
   const b = [...$('paper').querySelectorAll('.f')].find(e => e.key === key); if (!b) return; b.classList.add('on');
@@ -263,9 +266,9 @@ function openEditor(page, f) {
   const list = pageFields(page).filter(q => q.kind === 'text' && !q.dup), i = list.findIndex(q => q.id === f.id);
   showField(key);
   const ta = el('textarea', { id: 'ta', value: old, rows: f.one ? 2 : 5, placeholder: '写在这里', enterKeyHint: f.one ? 'next' : 'enter' }); ta.setAttribute('aria-labelledby', 'shTitle');
-  let t, last = old; const save = () => { clearTimeout(t); const v = ta.value.trimEnd(); if (v !== last) { last = v; put(key, v); } };
+  let last = old; const save = () => { const v = ta.value.trimEnd(); if (v !== last) { last = v; put(key, v); } };
   const same = () => [...$('paper').querySelectorAll('.f')].filter(e => e.key === key);
-  ta.oninput = () => { for (const e of same()) { setText(e, ta.value); fit(e); } clearTimeout(t); t = setTimeout(save, 400); };
+  ta.oninput = () => { for (const e of same()) { setText(e, ta.value); fit(e); } save(); }; // 每打一个字就存一次
   const nav = d => { const q = list[i + d]; if (q) openEditor(page, q); else closeSheet(); };
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && f.one && !e.shiftKey) { e.preventDefault(); nav(1); } };
   const btn = (txt, fn, off, cls = '') => el('button', { className: 'btn ' + cls, textContent: txt, onclick: fn, disabled: off, style: off ? 'opacity:.4' : '' });
@@ -283,10 +286,10 @@ function placeAt(s, e) {
   openFree(page(), `${pageScope(page())}|free.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, { x, y, w, t: '' });
 }
 function openFree(page, key, fresh) {
-  flush?.(); flush = null; const o = fresh || S.val(key); let t, last = o.t;
+  flush?.(); flush = null; const o = fresh || S.val(key); let last = o.t;
   const ta = el('textarea', { value: o.t, rows: 3, placeholder: '写在这里' }); ta.setAttribute('aria-labelledby', 'shTitle');
-  const save = () => { clearTimeout(t); const v = ta.value.trimEnd(); if (v !== last) { last = v; put(key, v ? { ...o, t: v } : ''); refresh(); } };
-  ta.oninput = () => { clearTimeout(t); t = setTimeout(save, 400); };
+  const save = () => { const v = ta.value.trimEnd(); if (v !== last) { last = v; put(key, v ? { ...o, t: v } : ''); refresh(); } };
+  ta.oninput = save;
   $('sheet').replaceChildren(head('自由写'), ta, el('div', { className: 'row' },
     el('button', { className: 'btn', textContent: '删除', onclick: () => { const v = S.val(key); ta.value = ''; save(); closeSheet(); if (v) toast('已删除', '撤销', () => { put(key, v); refresh(); }); } }),
     el('button', { className: 'btn', textContent: '换个位置', onclick: () => { save(); if (!S.val(key)) return; closeSheet(); placing = { move: key }; buttons(); toast('点一下新的位置'); } })));
@@ -300,7 +303,7 @@ function openHealth(page, f) {
   const face = i => { const s = svg(FACES[i], undefined, 'face'); return s; };
   const tr = el('div', { className: 'pickrow wrap' }); for (let i = 0; i < 7; i++) { const k = `${key}.t${i}`, name = S.val(`${sc}tr${i}`); if (!name && !S.val(k)) continue; const b = el('button', { textContent: name || `打卡 ${i + 1}` }); b.setAttribute('aria-pressed', !!S.val(k)); b.onclick = () => { put(k, !S.val(k)); b.setAttribute('aria-pressed', !!S.val(k)); refresh(); }; tr.append(b); }
   const memo = el('input', { type: 'text', value: S.val(key + '.memo') || '', placeholder: '备注，比如：头疼、跑步 3 公里' }); memo.setAttribute('aria-label', '备注');
-  let last = memo.value; const save = () => { if (memo.value !== last) { last = memo.value; put(key + '.memo', memo.value.trim()); refresh(); } }; memo.onchange = save;
+  let last = memo.value; const save = () => { if (memo.value !== last) { last = memo.value; put(key + '.memo', memo.value.trim()); refresh(); } }; memo.oninput = save;
   const all = pageFields(page).filter(q => q.kind === 'health'), nav = d => { const q = all[f.n - 1 + d]; if (q) openHealth(page, q); };
   $('sheet').replaceChildren(head(f.label), el('h3', { textContent: '感觉' }), pick('mood', [[[face(0)], '不好'], [[face(1)], '一般'], [[face(2)], '很好']], '感觉'),
     el('h3', { textContent: '睡眠时间（0 是刚好）' }), pick('sleep', ['-2', '-1', '0', '+1', '+2'].map(t => [[t], t]), '睡眠'),
@@ -312,6 +315,7 @@ function openTrackers(page, back) {
   flush?.(); flush = null; const sc = pageScope(page) + '|', ins = [...Array(7).keys()].map(i => { const x = el('input', { type: 'text', value: S.val(`${sc}tr${i}`) || '', maxLength: 6, placeholder: ['喝水', '运动', '早睡', '阅读', '吃药', '不熬夜', '写日记'][i], style: 'margin-bottom:8px' }); x.setAttribute('aria-label', `打卡项 ${i + 1}`); return x; });
   const save = () => { ins.forEach((x, i) => { const v = x.value.trim(); if (v !== (S.val(`${sc}tr${i}`) || '')) put(`${sc}tr${i}`, v); }); refresh(); };
   $('sheet').replaceChildren(head('这个月的打卡项'), el('p', { textContent: '最多 7 个，每个 2 到 4 个字最好看。' }), ...ins, back ? el('button', { className: 'btn main', textContent: `回到 ${back.label.split(' ')[0]}`, onclick: () => { save(); openHealth(page, back); } }) : '');
+  ins.forEach(x => { x.oninput = save; });
   flush = save; openSheet('sheet');
 }
 

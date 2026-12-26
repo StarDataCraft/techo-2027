@@ -10,7 +10,7 @@ const db = () => (dbp ||= open().catch(e => { dbp = null; throw e; }));
 async function run(store, mode, fn) {
   const d = await db();
   return new Promise((ok, no) => {
-    const t = d.transaction(store, mode), r = fn(t.objectStore(store));
+    const t = d.transaction(store, mode, { durability: 'strict' }), r = fn(t.objectStore(store));
     t.oncomplete = () => ok(r && r.result);
     t.onerror = t.onabort = () => no(t.error);
   });
@@ -29,13 +29,28 @@ export async function loadEntries() {
     r.onsuccess = () => { const c = r.result; if (!c) return ok(); entries.set(c.key, c.value); c.continue(); };
     r.onerror = () => no(r.error);
   });
+  await recover();
 }
 export const val = k => entries.get(k)?.v;
-export function put(k, v) {
+// 每次改动先同步记一笔到 localStorage，再写进 IndexedDB，写成功了才把那一笔划掉。
+// 这样就算打完字立刻刷新、或者浏览器突然被关，下次打开也能补回来。
+const J = 'techo:';
+const note = (k, e) => { try { e ? localStorage.setItem(J + k, JSON.stringify(e)) : localStorage.removeItem(J + k); } catch { /* 记不了就只靠 IndexedDB */ } };
+export async function put(k, v) {
   // 清空也留一条记录，这样恢复旧备份时不会把删掉的内容带回来
-  const e = { v, u: Date.now() };
-  entries.set(k, e);
-  return run('entries', 'readwrite', s => s.put(e, k));
+  const e = { v, u: Math.max(Date.now(), (entries.get(k)?.u || 0) + 1) };
+  entries.set(k, e); note(k, e);
+  await run('entries', 'readwrite', s => s.put(e, k));
+  if (entries.get(k) === e) note(k);
+}
+async function recover() {
+  let left = [];
+  try { left = Object.keys(localStorage).filter(k => k.startsWith(J)); } catch { return; }
+  for (const key of left) {
+    const k = key.slice(J.length); let e; try { e = JSON.parse(localStorage.getItem(key)); } catch { /* 坏掉的记录不要 */ }
+    if (e && typeof e.u === 'number' && !(entries.get(k)?.u >= e.u)) { entries.set(k, e); try { await run('entries', 'readwrite', s => s.put(e, k)); } catch { continue; } }
+    note(k);
+  }
 }
 export const filled = e => e && e.v !== '' && e.v !== null && e.v !== undefined && e.v !== false;
 
@@ -50,4 +65,7 @@ export async function restoreBackup(text) {
   for (const [k, e] of list) entries.set(k, e);
   return list.length;
 }
-export async function wipeAll() { await run('kv', 'readwrite', s => s.clear()); await run('entries', 'readwrite', s => s.clear()); entries.clear(); }
+export async function wipeAll() {
+  await run('kv', 'readwrite', s => s.clear()); await run('entries', 'readwrite', s => s.clear()); entries.clear();
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(J)) localStorage.removeItem(k); } catch { /* 没有就算了 */ }
+}

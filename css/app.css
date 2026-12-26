@@ -73,6 +73,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 .sheet.tall{height:88%}
 .sheet header{all:unset;display:flex;align-items:center;gap:8px}
 .sheet h2{flex:1;margin:0;font-size:18px;line-height:1.35}
+#saved{font-size:13px;color:var(--soft);white-space:nowrap}#saved.bad{color:#a3271f}
 .sheet .x{color:var(--teal);font-weight:600;min-width:52px;min-height:44px;text-align:right}
 .sheet p{margin:2px 0 10px;color:var(--soft);font-size:15px;line-height:1.5}
 textarea,.sheet input[type=text]{width:100%;font:17px/1.5 inherit;font-size:17px;color:var(--pen);border:1.5px solid var(--line);border-radius:14px;padding:11px 13px;background:#fafbfd;resize:none;display:block}
