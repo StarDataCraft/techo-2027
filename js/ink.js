@@ -110,6 +110,7 @@ export function initInk(h) {
   function refresh() {
     g.replaceChildren(); svg.setAttribute('viewBox', `0 0 ${UNIT} ${H()}`); for (const [k, v] of strokes()) add(k, v);
   }
+  const redraw = () => { refresh(); h.redraw(); };
   const drop = k => { for (const e of [...g.children]) if (e.key === k) e.remove(); };
   const save = (k, v) => { h.put(k, v); };
   function did(a) { undo.push(a); if (undo.length > 300) undo.shift(); redo = []; bar(); }
@@ -117,7 +118,7 @@ export function initInk(h) {
     const a = from.pop(); if (!a) return; to.push(a);
     for (const [k, v] of back ? a.add : a.del) { save(k, ''); drop(k); }
     for (const [k, v] of back ? a.del : a.add) save(k, v);
-    refresh(); bar();
+    redraw(); bar();
   }
 
   /* 两块可以写的地方：整页，和下面的放大格 */
@@ -133,7 +134,7 @@ export function initInk(h) {
 
   function begin(s, e) {
     const r = s.rect(), p = set(), hl = tool === 'hl'; sizeCanvas(s.cv, s.el);
-    cur = { s, r, id: e.pointerId, k: s.k(r), o: s.org(r), raw: [], gone: [], erase: erasing || (e.pointerType === 'pen' && (e.buttons & 32)), v: { k: hl ? 'hl' : 'pen', c: hl ? LIGHTS[p.hc] : PENS[p.pc], w: hl ? WHL[p.hw] : WPEN[p.pw], f: !hl && e.pointerType === 'pen' ? 1 : 0 } };
+    cur = { s, r, id: e.pointerId, k: s.k(r), o: s.org(r), raw: [], gone: [], x: e.clientX, y: e.clientY, far: 0, R: e.pointerType === 'touch' ? 13 : 7, erase: erasing || (e.pointerType === 'pen' && (e.buttons & 32)), v: { k: hl ? 'hl' : 'pen', c: hl ? LIGHTS[p.hc] : PENS[p.pc], w: hl ? WHL[p.hw] : WPEN[p.pw], f: !hl && e.pointerType === 'pen' ? 1 : 0 } };
     try { s.el.setPointerCapture(e.pointerId); } catch { /* 有的浏览器不支持 */ }
     move(e);
   }
@@ -145,18 +146,21 @@ export function initInk(h) {
       c.raw.push([x, y, c.v.f ? q.pressure : 0.5]);
       if (c.erase) rub(c, l || [x, y], [x, y]);
     }
+    c.far = Math.max(c.far, Math.hypot(e.clientX - c.x, e.clientY - c.y)); if (c.erase) ring(c, e);
     if (!c.erase && !c.raf) c.raf = requestAnimationFrame(() => cur === c && paintLive());
   }
   function end(e, cancel) {
     const c = cur; if (!c || (e && e.pointerId !== c.id)) return; cur = null; cancelAnimationFrame(c.raf);
-    if (c.erase) { if (c.gone.length) did({ add: [], del: c.gone }); return; }
+    // 点一下（没有拖）又没碰到手写：清掉那里打的字、打的勾
+    if (c.erase) { wipe(c.s); if (!cancel && !c.gone.length && c.far < 10 && c.s === main) c.gone.push(...h.clearAt(c.x, c.y)); if (c.gone.length) did({ add: [], del: c.gone }); return; }
     if (cancel || !c.raw.length) return wipe(c.s);
     const v = { ...c.v, d: encode(thin(smooth(c.raw, 0.33 / c.k), 0.12 / c.k)) }, k = `${pre()}${Date.now().toString(36)}${(seq++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 4)}`;
     add(k, v); wipe(c.s); save(k, v); did({ add: [[k, v]], del: [] }); // 每写完一笔马上存
   }
+  function ring(c, e) { const x = c.s.cv.getContext('2d'), d = window.devicePixelRatio || 1, q = c.s.cv.getBoundingClientRect(); wipe(c.s); x.setTransform(d, 0, 0, d, 0, 0); x.globalAlpha = 1; x.beginPath(); x.arc(e.clientX - q.left, e.clientY - q.top, c.R, 0, 7); x.fillStyle = '#ffffffb0'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#14224f'; x.stroke(); }
   // 橡皮：碰到哪一笔就擦掉哪一笔
   function rub(c, a, b) {
-    const R = 7 / c.k;
+    const R = c.R / c.k;
     for (const [k, v] of strokes()) {
       const p = decode(v.d), lim = R + v.w / 2;
       const hit = p.some((q, i) => { const n = p[i + 1] || q; return near(q, n, a, b) < lim; });
@@ -173,10 +177,11 @@ export function initInk(h) {
   st.addEventListener('pointerdown', e => {
     if (!on || (e.pointerType === 'mouse' && e.button)) return;
     if (e.pointerType === 'pen') { if (!seen) { seen = true; if (box) closePad(); toast1(); bar(); } penDown = true; pan = null; if (cur) end(null); e.preventDefault(); return begin(main, e); }
-    if (e.pointerType === 'mouse') { e.preventDefault(); return box ? aim(e) : begin(main, e); }
+    if (e.pointerType === 'mouse') { e.preventDefault(); return box && !erasing ? aim(e) : begin(main, e); }
     if (palm(e)) return; fingers.set(e.pointerId, 1);
     if (fingers.size > 1) { if (cur) end({ pointerId: cur.id }, true); pan = null; return; }
     if (h.small() && !h.isZoomed()) { pan = { tap: 1, x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
+    if (erasing && !seen) return begin(main, e);
     if (box || seen) pan = { x: e.clientX, y: e.clientY, sx: st.scrollLeft, sy: st.scrollTop, id: e.pointerId, tap: 1 }; else begin(main, e);
   });
   st.addEventListener('pointermove', e => {
@@ -187,8 +192,9 @@ export function initInk(h) {
   const up = e => {
     fingers.delete(e.pointerId); if (e.pointerType === 'pen') { penDown = false; penAt = performance.now(); }
     if (cur && cur.s === main && e.pointerId === cur.id) return end(e, e.type === 'pointercancel' && e.pointerType === 'touch');
-    if (pan && e.pointerId === pan.id) { const p = pan; pan = null; if (p.tap && e.type === 'pointerup') { if (h.small() && !h.isZoomed()) { h.zoomAt(e.clientX, e.clientY); if (box) aim(e); } else if (box) aim(e); } }
+    if (pan && e.pointerId === pan.id) { const p = pan; pan = null; if (p.tap && e.type === 'pointerup') { if (h.small() && !h.isZoomed()) { h.zoomAt(e.clientX, e.clientY); if (box) aim(e); } else if (erasing) { const gone = tapErase(e); if (gone.length) did({ add: [], del: gone }); } else if (box) aim(e); } }
   };
+  function tapErase(e) { const r = main.rect(), p = main.map(r, e.clientX, e.clientY), c = { k: main.k(r), R: 13, gone: [] }; rub(c, p, p); return c.gone.length ? c.gone : h.clearAt(e.clientX, e.clientY); }
   for (const t of ['pointerup', 'pointercancel']) st.addEventListener(t, e => on && up(e));
   const P = $('pad');
   P.addEventListener('pointerdown', e => { if (!box || cur || (e.pointerType === 'mouse' && e.button) || palm(e)) return; if (e.pointerType === 'pen') { seen = true; penDown = true; } e.preventDefault(); begin(zoomPad, e); });
@@ -249,18 +255,24 @@ export function initInk(h) {
   const btn = (id, label, ic, press, fn, off) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${label}</span>`; if (press !== null) b.setAttribute('aria-pressed', press); b.disabled = !!off; b.onclick = fn; return b; };
   function bar() {
     if (!on) return; const p = set(), hl = tool === 'hl', cs = hl ? LIGHTS : PENS, ws = hl ? WHL : WPEN, ci = hl ? 'hc' : 'pc', wi = hl ? 'hw' : 'pw';
-    const pick = t => () => { tool = t; erasing = false; bar(); };
+    const pick = t => () => { tool = t; erasing = false; bar(); if (h.small() && !seen && !box) openPad(); };
     const colors = cs.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dot'; b.style.setProperty('--c', c); b.setAttribute('aria-label', COLOR[c]); b.setAttribute('aria-pressed', p[ci] === i); b.onclick = () => { p[ci] = i; erasing = false; h.savePrefs(); bar(); }; return b; });
     const widths = ws.map((w, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'wid'; b.innerHTML = `<i style="height:${[2, 4, 7][i]}px"></i>`; b.setAttribute('aria-label', ['细', '中', '粗'][i]); b.setAttribute('aria-pressed', p[wi] === i); b.onclick = () => { p[wi] = i; erasing = false; h.savePrefs(); bar(); }; return b; });
     $('inkbar').replaceChildren(btn('pen', '笔', icons.pen, tool === 'pen' && !erasing, pick('pen')), btn('hl', '荧光笔', icons.hl, hl && !erasing, pick('hl')), btn('er', '橡皮', icons.er, erasing, () => { erasing = !erasing; bar(); }),
-      btn('un', '撤销', icons.un, null, () => step(undo, redo, true), !undo.length), btn('re', '重做', icons.re, null, () => step(redo, undo, false), !redo.length), btn('pad', '放大格', icons.pad, !!box, () => (box ? closePad() : openPad())), btn('ok', '完成', '<path d="M5 13l5 5L20 6"/>', null, () => toggle(false)), ...colors, ...widths);
+      btn('un', '撤销', icons.un, null, () => step(undo, redo, true), !undo.length), btn('re', '重做', icons.re, null, () => step(redo, undo, false), !redo.length), btn('pad', '放大格', icons.pad, !!box, () => (box ? closePad() : openPad())), btn('ok', '完成', '<path d="M5 13l5 5L20 6"/>', null, () => toggle(false)), ...(erasing ? wipeRow() : [...colors, ...widths]));
   }
-  function toggle(v = !on) {
-    if (v === on) return; if (cur) end(null, true); on = v; fingers.clear(); pan = null; undo = []; redo = []; st.classList.toggle('draw', on); $('app').classList.toggle('drawing', on); $('inkbar').hidden = !on; live.hidden = !on;
-    if (on) { bar(); h.enter(); if (h.small() && !seen) openPad(); else h.relayout(); } else { if (box) { box = null; pad.hidden = true; $('aim').style.display = 'none'; } h.relayout(); }
-    h.onToggle(on);
+  // 用橡皮时，第二排换成说明和“清空这一页”
+  function wipeRow() {
+    const t = document.createElement('p'), b = document.createElement('button'); t.textContent = '点字就清掉，手写擦一下'; b.type = 'button'; b.className = 'all'; b.textContent = '清空这一页'; b.onclick = () => h.askClear(); return [t, b];
+  }
+  // 清掉一批内容，算一步，可以一次撤销
+  function clear(list) { for (const [k] of list) save(k, ''); redraw(); if (list.length) { did({ add: [], del: list }); const a = undo[undo.length - 1]; h.toast('已清空', '撤销', () => { if (undo[undo.length - 1] === a) step(undo, redo, true); }); } }
+  function toggle(v = !on, erase = false) {
+    if (v === on) return; if (cur) end(null, true); on = v; erasing = v && erase; fingers.clear(); pan = null; undo = []; redo = []; st.classList.toggle('draw', on); $('app').classList.toggle('drawing', on); $('inkbar').hidden = !on; live.hidden = !on;
+    if (on) { bar(); h.enter(); if (h.small() && !seen && !erase) openPad(); else h.relayout(); } else { if (box) { box = null; pad.hidden = true; $('aim').style.display = 'none'; } h.relayout(); }
+    h.onToggle(on, erase);
   }
   // 翻页以后
   function turned() { if (cur) end(null, true); undo = []; redo = []; refresh(); if (on) { h.enter(); if (box) openPad(); bar(); } }
-  return { refresh, toggle, turned, get on() { return on; }, busy: () => penDown || performance.now() - penAt < 500 || (cur && cur.v.f), reframe: () => { if (box) aimBox({ ...box, x: box.x + 4 }); } };
+  return { refresh, toggle, turned, clear, strokes, get on() { return on; }, busy: () => penDown || performance.now() - penAt < 500 || (cur && cur.v.f), reframe: () => { if (box) aimBox({ ...box, x: box.x + 4 }); } };
 }

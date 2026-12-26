@@ -107,6 +107,7 @@ $('prev').onclick = () => go(pn - 1); $('next').onclick = () => go(pn + 1); $('t
 $('slide').oninput = e => { $('tNo').textContent = `${e.target.value} / ${N()}`; $('tName').textContent = chapter(+e.target.value).title; };
 $('slide').onchange = e => go(+e.target.value);
 $('draw').onclick = () => { placing = null; ink.toggle(true); };
+$('erase').onclick = () => { placing = null; ink.toggle(true, true); };
 $('pen').onclick = () => { placing = placing ? null : { new: true }; buttons(); if (placing) toast('点一下想写字的地方'); };
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   const t = b.dataset.tab;
@@ -180,9 +181,34 @@ function relayout() {
   const st = $('stage'), W = W0 * zoom, h = W / aspect, f = { cx: (st.scrollLeft - left) / W, cy: (st.scrollTop - topp) / h, vx: 0, vy: 0 }, z = zoom; layout(z);
   if (z < 1.05) return zoomTo(1); zoomTo(W / W0, f);
 }
-const ink = initInk({ $, S, put, toast, prefs, savePrefs, scope: () => pageScope(page()), tag: () => pageTag(page()), fields: () => pageFields(page()), aspect: () => aspect, small, zoomAt, isZoomed: () => zoom > 1.05,
+// 这一页上写过的全部内容：[键, 内容]。分成手写和其他（打字、打勾、健康记录、随处写）
+function written() {
+  const p = page(), sc = pageScope(p) + '|', tag = pageTag(p), ids = new Set();
+  for (const f of pageFields(p)) if (f.kind === 'health') for (const x of ['mood', 'sleep', 'memo', ...Array(7).keys()]) ids.add(`${sc}${f.id}.${typeof x === 'number' ? 't' + x : x}`); else if (f.kind === 'trackers') for (let i = 0; i < 7; i++) ids.add(`${sc}tr${i}`); else ids.add(sc + f.id);
+  const pens = [], rest = [];
+  for (const [k, e] of S.entries) { if (!S.filled(e)) continue; if (k.startsWith(`${sc}ink.${tag}.`)) pens.push([k, e.v]); else if (ids.has(k) || (k.startsWith(sc + 'free.') && (e.v.p ?? tag) === tag)) rest.push([k, e.v]); }
+  return { pens, rest };
+}
+// 橡皮点到打的字、打的勾、健康记录
+function clearAt(x, y) {
+  const on = [...$('ink').querySelectorAll('.f')].filter(b => b.key).map(b => [b, b.getBoundingClientRect()]).filter(([, r]) => x >= r.left - 3 && x <= r.right + 3 && y >= r.top - 3 && y <= r.bottom + 3).sort((a, b) => a[1].width * a[1].height - b[1].width * b[1].height);
+  for (const [b] of on) {
+    const list = [...S.entries].filter(([k, e]) => S.filled(e) && (k === b.key || (b.f?.kind === 'health' && k.startsWith(b.key + '.')))).map(([k, e]) => [k, e.v]);
+    if (list.length) { for (const [k] of list) put(k, ''); refresh(); return list; }
+  }
+  return [];
+}
+function askClear() {
+  const { pens, rest } = written(), n = pens.length + rest.length;
+  if (!n) return toast('这一页还没有写东西');
+  const b = (t, list) => el('button', { className: 'btn clr', style: 'margin-top:10px', textContent: t, onclick: () => { closeSheet(); ink.clear(list); } });
+  $('sheet').replaceChildren(head('清空这一页', '取消'), el('p', { textContent: '只清掉你写的内容，手帐页面不会变。清错了可以撤销。' }),
+    ...(pens.length && rest.length ? [b(`只清手写（${pens.length} 笔）`, pens), b(`只清打字和打勾（${rest.length} 处）`, rest)] : []), b(`全部清空（${[rest.length && rest.length + ' 处', pens.length && pens.length + ' 笔手写'].filter(Boolean).join('、')}）`, [...rest, ...pens]));
+  openSheet('sheet');
+}
+const ink = initInk({ redraw: () => refresh(), clearAt, askClear, $, S, put, toast, prefs, savePrefs, scope: () => pageScope(page()), tag: () => pageTag(page()), fields: () => pageFields(page()), aspect: () => aspect, small, zoomAt, isZoomed: () => zoom > 1.05,
   renderCrop: (crop, px) => renderCrop(pn, crop, px), relayout, today: () => chapterDay(), enter: () => { if (small() && zoom < 1.05) $('zoom').onclick(); },
-  onToggle: on => { $('tip').hidden = true; if (on && !prefs.drawn) { prefs.drawn = 1; savePrefs(); toast(small() ? '点上面选一格，在下面放大了写' : '直接在页面上写，两根手指可以放大'); } } });
+  onToggle: (on, erase) => { $('tip').hidden = true; if (on && erase) toast(small() ? '点一下要清掉的字；两根手指可以拖动' : '点一下要清掉的字，手写擦过去就没了'); else if (on && !prefs.drawn) { prefs.drawn = 1; savePrefs(); toast(small() ? '点上面选一格，在下面放大了写' : '直接在页面上写，两根手指可以放大'); } } });
 
 /* ---------- 画一页 ---------- */
 let turn = 0;
@@ -298,7 +324,7 @@ function openEditor(page, f) {
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && f.one && !e.shiftKey) { e.preventDefault(); nav(1); } };
   const btn = (txt, fn, off, cls = '') => el('button', { className: 'btn ' + cls, textContent: txt, onclick: fn, disabled: off, style: off ? 'opacity:.4' : '' });
   $('sheet').replaceChildren(head(f.label), f.hint ? el('p', { textContent: f.hint }) : '', ta, el('div', { className: 'row' },
-    btn('清空', () => { const v = ta.value; if (!v) return; ta.value = ''; ta.oninput(); save(); toast('已清空', '撤销', () => { put(key, v); if (openId === 'sheet' && ta.isConnected) { ta.value = last = v; ta.oninput(); } else refresh(); }); }, false, 's'),
+    btn('清空这格', () => { const v = ta.value; if (!v) return; ta.value = ''; ta.oninput(); save(); toast('已清空', '撤销', () => { put(key, v); if (openId === 'sheet' && ta.isConnected) { ta.value = last = v; ta.oninput(); } else refresh(); }); }, false, 's clr'),
     btn('上一格', () => nav(-1), i <= 0), btn('下一格', () => nav(1), i < 0 || i >= list.length - 1, 'main')));
   flush = save; openSheet('sheet'); ta.focus({ preventScroll: true }); ta.setSelectionRange(old.length, old.length);
 }
@@ -333,7 +359,7 @@ function openHealth(page, f) {
   $('sheet').replaceChildren(head(f.label), el('h3', { textContent: '感觉' }), pick('mood', [[[face(0)], '不好'], [[face(1)], '一般'], [[face(2)], '很好']], '感觉'),
     el('h3', { textContent: '睡眠时间（0 是刚好）' }), pick('sleep', ['-2', '-1', '0', '+1', '+2'].map(t => [[t], t]), '睡眠'),
     el('h3', { textContent: '打卡' }), tr.children.length ? tr : '', el('button', { className: 'link', style: 'min-height:36px', textContent: tr.children.length ? '修改打卡项' : '先定几个打卡项，比如喝水、运动', onclick: () => openTrackers(page, f) }), el('h3', { textContent: '备注' }), memo,
-    el('div', { className: 'row' }, el('button', { className: 'btn', textContent: '前一天', disabled: f.n === 1, onclick: () => nav(-1) }), el('button', { className: 'btn', textContent: '后一天', disabled: f.n === f.max, onclick: () => nav(1) })));
+    el('div', { className: 'row' }, el('button', { className: 'btn clr', textContent: '清空这天', onclick: () => { const l = [...S.entries].filter(([k, e]) => k.startsWith(key + '.') && S.filled(e)).map(([k, e]) => [k, e.v]); if (!l.length) return; last = memo.value = ''; l.forEach(([k]) => put(k, '')); openHealth(page, f); refresh(); toast('已清空', '撤销', () => { l.forEach(([k, v]) => put(k, v)); refresh(); if (openId === 'sheet') openHealth(page, f); }); } }), el('button', { className: 'btn', textContent: '前一天', disabled: f.n === 1, onclick: () => nav(-1) }), el('button', { className: 'btn', textContent: '后一天', disabled: f.n === f.max, onclick: () => nav(1) })));
   flush = save; openSheet('sheet'); showField(key);
 }
 function openTrackers(page, back) {
