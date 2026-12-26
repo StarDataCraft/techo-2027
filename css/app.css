@@ -1,0 +1,108 @@
+/* 颜色取自手帐：封面夜空、内页的雾蓝和米白、周几的靛蓝 */
+:root{--night:#14224f;--ink:#1d2a4d;--soft:#5b678a;--line:#d5dbe6;--mist:#eef2f5;--teal:#1f7f99;--gold:#f2d48a;--pen:#23408f;--paper:#e2e6e9;color-scheme:light;
+ --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;font:16px/1.6 "PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;color:var(--ink);background:var(--mist);overflow:hidden;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:50px;padding:0 20px;border-radius:14px;background:var(--mist);font-weight:600;width:100%;cursor:pointer}
+.btn.main{background:var(--night);color:#fff}
+.btn:focus-within{outline:2px solid var(--teal);outline-offset:2px}
+.link{color:var(--teal);cursor:pointer;min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+
+/* 导入页 */
+#welcome{position:fixed;inset:0;overflow:auto;background:var(--night);color:#fff;display:flex;flex-direction:column;align-items:center;padding:calc(var(--safe-t) + 20px) 16px calc(var(--safe-b) + 20px)}
+.sky{position:absolute;inset:0 0 auto;width:100%;height:min(52vh,440px);background:radial-gradient(90% 80% at 30% 60%,#2b4a9c,transparent),radial-gradient(70% 70% at 90% 10%,#23306f,transparent);-webkit-mask:linear-gradient(#000 60%,transparent);mask:linear-gradient(#000 60%,transparent)}
+.sky *{stroke:none}
+.intro{position:relative;width:100%;max-width:440px;padding:clamp(70px,17vh,150px) 6px 24px}
+.intro h1{margin:0 0 10px;font:600 44px/1.05 "Songti SC","Noto Serif SC","Noto Serif CJK SC",STSong,serif;color:var(--gold)}
+.intro p{margin:0;font-size:17px}
+.card{position:relative;width:100%;max-width:440px;background:#fff;color:var(--ink);border-radius:22px;padding:22px 20px 8px}
+.card ol{margin:0 0 18px;padding-left:1.4em}.card li{margin:0 0 8px;padding-left:2px}.card li::marker{color:var(--teal);font-weight:700}
+.card li small{display:block;color:var(--soft);font-size:14px}
+.note{font-size:14px;color:var(--soft);margin:10px 0 0}.note:empty{display:none}
+.err{background:#fdecea;color:#8c1d18;border-radius:12px;padding:10px 14px;margin:12px 0 0;font-size:15px}
+.links{display:flex;justify-content:space-between;margin:6px 0 0;font-size:15px}
+.bar{height:8px;border-radius:9px;background:var(--mist);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .2s}
+#progress p{margin:14px 0 8px;font-size:15px}
+.privacy{position:relative;font-size:14px;color:#c9d4f3;text-align:center;margin:16px 0 0}
+
+/* 手帐 */
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper)}
+header{flex:none;padding-top:var(--safe-t);background:#fff;border-bottom:1px solid var(--line)}
+.bar1{display:flex;align-items:center;max-width:1100px;margin:auto}
+.ic{width:52px;height:48px;display:grid;place-items:center;flex:none}.ic svg{width:24px}.ic:disabled{opacity:.25}
+#title{flex:1;height:48px;font-weight:600;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chips{display:flex;gap:4px;overflow-x:auto;padding:0 10px 8px;scrollbar-width:none;justify-content:safe center}
+#chips::-webkit-scrollbar{display:none}
+#chips button{flex:none;min-width:44px;height:44px;padding:0 9px;border-radius:12px;font-size:14px;line-height:1.2;color:var(--soft)}
+#chips button b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
+#chips .today{box-shadow:inset 0 0 0 1.5px var(--teal)}
+#chips [aria-current=true]{background:var(--night);color:#cfd9f5}#chips [aria-current=true] b{color:#fff}
+#stage{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;outline:0;padding-bottom:76px}
+#notice{max-width:720px;margin:auto}
+.tip{display:flex;gap:6px;align-items:flex-start;margin:10px 12px 4px;padding:10px 4px 10px 14px;background:#fffc;border-radius:14px;font-size:15px;line-height:1.5}
+.tip span{flex:1;padding:4px 0}.tip button{flex:none;min-width:44px;min-height:36px;color:var(--teal);font-weight:600;padding:0 10px}
+.quick{display:block;margin:10px 12px;width:calc(100% - 24px);background:#fff}
+#paper{margin:0 auto;position:relative}
+.strip{position:relative;overflow:hidden;width:100%}
+.strip canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.strip.wait::after{content:"正在画这一页…";position:absolute;inset:0;display:grid;place-items:start center;padding-top:90px;color:var(--soft);font-size:15px}
+.f{position:absolute;display:flex;align-items:center;color:var(--pen);font-family:"Kaiti SC",STKaiti,KaiTi,"PingFang SC","Noto Sans CJK SC",sans-serif;line-height:1.22;text-align:left;overflow:hidden;border-radius:3px;padding:0 1px;cursor:text}
+.f.big{align-items:flex-start}.f.mid{justify-content:center;text-align:center}.f.end{justify-content:flex-end}
+.f>span{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100%;max-width:100%}
+.f.check,.f.goto,.f.health,.f.trackers{cursor:pointer}
+.f svg{position:absolute;inset:0;margin:auto;width:min(100%,30px);height:100%;stroke:var(--pen);stroke-width:2.6}
+.hint .f:not(.has):not(.goto):not(.check){background:#2f8fb314}
+.hint .f:not(.has):not(.goto):not(.check):not(.health){box-shadow:inset 0 0 0 1px #fff8}
+@media(hover:hover){.f:hover{background:#2f8fb326!important}}
+.f.on{background:#2f8fb340!important}
+.free{position:absolute;overflow:visible;align-items:flex-start;min-width:30px;min-height:24px;cursor:pointer}
+.marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.marks circle{fill:var(--pen);stroke:none}.marks polyline{stroke:var(--pen);stroke-width:1.4;opacity:.55;vector-effect:non-scaling-stroke}
+.vt{position:absolute;writing-mode:vertical-rl;color:var(--pen);overflow:hidden;display:flex;align-items:center;line-height:1;pointer-events:none;white-space:nowrap}
+.placing .strip{cursor:crosshair}.placing .f{pointer-events:none}
+#tools{position:absolute;right:12px;bottom:calc(var(--safe-b) + 68px);display:flex;gap:8px}
+#tools button{display:flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:22px;background:#fff;box-shadow:0 2px 10px #14224f2e;font-size:14px;font-weight:600}
+#tools svg{width:18px;height:18px}#tools [aria-pressed=true]{background:var(--night);color:#fff}
+#tabs{flex:none;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+#tabs button{flex:1;height:56px;font-size:13px;color:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.3}
+#tabs svg{width:24px;height:24px}#tabs [data-tab=more] svg,#tabs [data-tab=toc] svg{stroke-width:2.2}
+#tabs [aria-current=true]{color:var(--night);font-weight:600}
+
+/* 弹出的面板 */
+#veil{position:fixed;inset:0;background:#14224f55;z-index:5}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-radius:22px 22px 0 0;padding:16px 16px calc(var(--safe-b) + 14px);max-width:640px;margin:auto;box-shadow:0 -8px 40px #14224f33;max-height:88%;overflow:auto}
+.sheet.tall{height:88%}
+.sheet header{all:unset;display:flex;align-items:center;gap:8px}
+.sheet h2{flex:1;margin:0;font-size:18px;line-height:1.35}
+.sheet .x{color:var(--teal);font-weight:600;min-width:52px;min-height:44px;text-align:right}
+.sheet p{margin:2px 0 10px;color:var(--soft);font-size:15px;line-height:1.5}
+textarea,.sheet input[type=text]{width:100%;font:17px/1.5 inherit;font-size:17px;color:var(--pen);border:1.5px solid var(--line);border-radius:14px;padding:11px 13px;background:#fafbfd;resize:none;display:block}
+textarea:focus,.sheet input[type=text]:focus{outline:0;border-color:var(--teal)}
+.row{display:flex;gap:8px;margin-top:10px}.row .btn{min-height:46px}.row .btn.s{flex:0 0 auto;width:auto;padding:0 16px}
+.pickrow{display:flex;gap:8px;margin:0 0 14px}.pickrow button{flex:1;min-height:48px;border-radius:12px;background:var(--mist);font-size:15px;line-height:1.25;padding:4px 2px}
+.pickrow [aria-pressed=true]{background:var(--night);color:#fff}
+.sheet h3{font-size:15px;margin:14px 0 8px}
+.wrap{flex-wrap:wrap}.wrap button{flex:1 0 28%}
+.face{width:28px;height:28px;display:block;margin:auto}
+.tocrow{display:flex;flex-wrap:wrap;gap:8px}
+.tocrow button{min-height:44px;padding:0 14px;border-radius:12px;background:var(--mist);font-size:15px}
+.tocrow .now{box-shadow:inset 0 0 0 2px var(--teal)}
+.mon{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+.mon>button{min-height:44px;font-weight:700;font-size:18px;text-align:left}
+.mon .tocrow button{padding:0 11px}
+.list button,.list label{display:block;width:100%;text-align:left;padding:13px 0;border-top:1px solid var(--line);cursor:pointer;font-weight:600;position:relative}
+.list small{display:block;color:var(--soft);font-weight:400;font-size:14px;line-height:1.45}
+.list .danger{color:#a3271f}
+#toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 130px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:14px;padding:10px 16px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:88vw;display:flex;gap:14px;align-items:center;width:max-content}
+#toast.show{opacity:1;pointer-events:auto}#toast button{color:var(--gold);font-weight:600;min-height:32px}
+#inapp{position:fixed;inset:0;background:#0b1433ee;z-index:20;display:grid;place-items:start center;padding:calc(var(--safe-t) + 60px) 20px}
+#inapp>div{background:#fff;border-radius:22px;padding:22px;max-width:400px;font-size:16px}#inapp b{font-size:18px}#inapp p b{font-size:inherit}
+#inapp .link{width:100%;justify-content:center}
+@media(min-width:900px){#tools{right:24px;bottom:24px}#tabs{order:-1;border:0;border-bottom:1px solid var(--line);justify-content:center;padding-top:var(--safe-t)}#tabs button{flex:0 0 96px}header{padding-top:0}.sheet{border-radius:22px;bottom:24px}.sheet.tall{height:min(88%,820px)}#stage{padding:16px 0 90px}#toast{bottom:90px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

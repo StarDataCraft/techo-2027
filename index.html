@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>2027手帐</title>
+<meta name="claude:search" content="2027 电子手帐的网页版。导入自己买到的手帐 PDF，就能在手机或电脑上直接填写：自动翻到今天，点格子打字、打勾、记录健康，内容自动保存在本机，可备份和导出 PDF。深蓝星空导入页，手帐原样页面。">
+<meta name="description" content="导入手帐，打开就是今天。不用装 App，点格子就能写。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14224f">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-title" content="2027手帐">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<section id="welcome" hidden>
+  <svg class="sky" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="tail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".25" stop-color="#bcd7ff" stop-opacity=".5"/><stop offset="1" stop-color="#bcd7ff" stop-opacity="0"/></linearGradient>
+      <radialGradient id="glow"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#cfe2ff" stop-opacity=".7"/><stop offset="1" stop-color="#9cc0ff" stop-opacity="0"/></radialGradient>
+    </defs>
+    <g id="stars"></g>
+    <path d="M148 92 L330 6 L152 99 Z" fill="url(#tail)"/><circle cx="149" cy="96" r="18" fill="url(#glow)"/>
+  </svg>
+  <div class="intro">
+    <h1>2027手帐</h1>
+    <p>导入一次，以后打开就是今天。<br>点格子就能写，不用装 App。</p>
+  </div>
+  <div class="card">
+    <ol id="steps"></ol>
+    <label class="btn main" id="pick"><input type="file" id="file" accept="application/pdf,.pdf">选择手帐文件</label>
+    <p class="note" id="pickNote"></p>
+    <p class="err" id="err" role="alert" hidden></p>
+    <div id="progress" hidden><p id="progText">正在打开…</p><div class="bar"><i id="progBar"></i></div></div>
+    <p class="links"><label class="link">从备份恢复<input type="file" id="restore0" accept="application/json,.json"></label><a class="link" id="shop" target="_blank" rel="noopener" hidden>还没有手帐？</a></p>
+  </div>
+  <p class="privacy">手帐和你写的内容只存在这台设备里，不会上传。</p>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <div class="bar1">
+      <button id="prev" class="ic" aria-label="上一个"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="title"></button>
+      <button id="next" class="ic" aria-label="下一个"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <nav id="chips" aria-label="这一章的页面"></nav>
+  </header>
+  <main id="stage" tabindex="-1"><div id="notice"></div><div id="paper"></div></main>
+  <div id="tools">
+    <button id="zoom"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 15v5h5M20 9V4h-5"/></svg><span>整页</span></button>
+    <button id="pen"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg><span>随处写</span></button>
+  </div>
+  <nav id="tabs">
+    <button data-tab="today"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/><circle cx="12" cy="12" r="3.6"/></svg>今天</button>
+    <button data-tab="month"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>本月</button>
+    <button data-tab="toc"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>目录</button>
+    <button data-tab="more"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>更多</button>
+  </nav>
+</div>
+
+<div id="veil" hidden></div>
+<section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle" hidden></section>
+<section id="toc" class="sheet tall" role="dialog" aria-modal="true" aria-label="目录" hidden></section>
+<section id="more" class="sheet tall" role="dialog" aria-modal="true" aria-label="更多" hidden></section>
+<div id="toast" role="status"></div>
+<div id="inapp" hidden><div><b>请换到浏览器里打开</b><p>在这个 App 里打开，可能选不了文件，写的内容也容易丢。</p><p>点右上角的 <b>···</b>，选“在浏览器打开”。</p><button class="btn" id="copyUrl">复制网址</button><button class="link" id="stay">仍然在这里打开</button></div></div>
+<noscript><p style="padding:24px;font-size:18px">请在浏览器设置里打开 JavaScript，再来使用。</p></noscript>
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
