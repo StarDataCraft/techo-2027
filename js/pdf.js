@@ -44,8 +44,17 @@ export function renderCrop(n, crop, px) {
   })();
   cache.set(key, job);
   job.catch(() => cache.delete(key));
-  while (cache.size > 14) cache.delete(cache.keys().next().value);
+  job.then(trim, () => {});
   return job;
+}
+// 高清页面很占内存，手机上只留最近几张
+async function trim() {
+  let sum = 0;
+  for (const [k, j] of [...cache].reverse()) {
+    const c = await Promise.race([j.catch(() => null), Promise.resolve()]); if (!c) continue;
+    sum += c.width * c.height;
+    if (sum > 26e6 && !c.isConnected) { cache.delete(k); c.width = c.height = 0; }
+  }
 }
 export async function raster(n, w = 1050) {
   const p = await doc.getPage(n), v1 = p.getViewport({ scale: 1 }), viewport = p.getViewport({ scale: w / v1.width });

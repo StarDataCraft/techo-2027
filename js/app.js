@@ -10,10 +10,10 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const svg = (inner, box = '0 0 24 24', cls = '') => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="${box}" class="${cls}" aria-hidden="true">${inner}</svg>`; return t.content.firstChild; };
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const wide = () => innerWidth >= 900;
+const wide = () => innerWidth >= 900 && innerHeight > 480;
 if (isIOS) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1'; // 只是不让 iOS 点输入框时自动放大，双指缩放照常
 
-let map, chs = [], gi = 0, pi = 0, full = false, placing = null, prefs = { hint: true, tips: {} }, pdfBuf = null;
+let map, chs = [], pn = 1, zoom = 1, placing = null, prefs = {}, pdfBuf = null;
 
 /* ---------- 小工具 ---------- */
 let toastT;
@@ -73,155 +73,162 @@ async function importPdf(file) {
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPdf(f); };
 async function restore(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const n = await S.restoreBackup(await f.text()); toast(map ? `已恢复 ${n} 处内容` : `已恢复 ${n} 处内容，再导入手帐就能看到`); if (map) { closeSheet(); draw(); } }
+  try { const n = await S.restoreBackup(await f.text()); toast(map ? `已恢复 ${n} 处内容` : `已恢复 ${n} 处内容，再导入手帐就能看到`); if (map) { closeSheet(); refresh(); } }
   catch { toast('这不是手帐的备份文件'); }
 }
 $('restore0').onchange = restore;
 
-/* ---------- 翻页 ---------- */
-function start(m) {
-  map = m; chs = chapters(m); $('welcome').hidden = true; $('app').hidden = false;
-  goToday(true);
+/* ---------- 翻页：和原来的 PDF 一样的顺序，一次一整页 ---------- */
+const N = () => map.pages.length, page = () => map.pages[pn - 1];
+const chapter = n => chs.find(g => g.panels.some(p => p.page.n === n)) || chs[0];
+function start(m, at) {
+  map = m; chs = chapters(m); $('slide').max = N(); $('welcome').hidden = true; $('app').hidden = false;
+  const t = findToday(chs, new Date());
+  go(t.g ? t.g.panels[t.i].page.n : at || 1);
+  if (!prefs.tipped) { $('tip').hidden = false; $('tip').firstElementChild.textContent = wide() ? '点格子就能写，按左右方向键翻页。' : '左右滑动翻页。点一下放大，再点格子就能写。'; }
 }
-const cur = () => chs[gi].panels[pi] || chs[gi].panels[0];
-const gById = id => chs.findIndex(g => g.id === id);
-function go(g, p = 0) { if (g < 0) return; gi = g; pi = Math.max(0, p); placing = null; draw(true); S.setKV('at', [chs[gi].id, pi]).catch(() => {}); }
-let banner = '';
-function goToday(first) {
-  const t = findToday(chs, new Date()); banner = '';
-  if (t.g) return go(chs.indexOf(t.g), t.i), t.where === 'weekend' && !first ? toast('周末没有单独的一栏，来写这周的回顾吧') : 0;
-  if (t.where === 'before') {
-    const n = Math.round((new Date(CONFIG.year, 0, 1) - new Date(new Date().toDateString())) / 864e5);
-    banner = `${CONFIG.year} 年 1 月 1 日开始，还有 ${n} 天。先从开头这几页写起吧。`;
-    return go(Math.max(0, gById('f4')), 0);
-  }
-  go(t.where === 'after' ? chs.length - 1 : 0, 0);
+$('tip').lastElementChild.onclick = () => { $('tip').hidden = true; prefs.tipped = 1; savePrefs(); };
+function go(n) {
+  pn = Math.max(1, Math.min(N(), n)); placing = null; zoom = 1; turnPage(); S.setKV('at', pn).catch(() => {});
 }
-function goMonth(m) { const i = gById('m' + m); i >= 0 ? go(i) : toast('这份手帐里没找到这个月'); }
-function step(d) {
-  const list = chs[gi].panels; let n = pi + d;
-  // 宽屏一次看一整页，所以跳到下一张“页”
-  if (wide() || full) while (list[n] && list[n].page === cur().page) n += d;
-  if (list[n]) return go(gi, n);
-  const g = gi + d; if (!chs[g]) return toast(d > 0 ? '已经是最后一页了' : '已经是第一页了');
-  go(g, d > 0 ? 0 : chs[g].panels.length - 1);
+function goToday() {
+  const t = findToday(chs, new Date());
+  if (t.g) { go(t.g.panels[t.i].page.n); if (t.where === 'weekend') toast('周末没有单独的一栏，可以写右边的本周回顾'); return; }
+  const n = Math.round((new Date(CONFIG.year, 0, 1) - new Date(new Date().toDateString())) / 864e5);
+  toast(t.where === 'before' ? `${CONFIG.year} 年 1 月 1 日开始，还有 ${n} 天` : t.where === 'after' ? '这本手帐已经写完一整年了' : '没认出每页的日期，请用目录翻页');
 }
-$('prev').onclick = () => gi > 0 ? go(gi - 1) : toast('已经是第一页了');
-$('next').onclick = () => gi < chs.length - 1 ? go(gi + 1) : toast('已经是最后一页了');
-$('title').onclick = () => openToc();
-$('zoom').onclick = () => { full = !full; draw(true); };
-$('pen').onclick = () => { placing = placing ? null : { new: true }; draw(); if (placing) toast('点一下想写字的地方'); };
+function goMonth(m) { const g = chs.find(g => g.id === 'm' + m); g ? go(g.panels[0].page.n) : toast('这份手帐里没找到这个月'); }
+$('prev').onclick = () => go(pn - 1); $('next').onclick = () => go(pn + 1); $('title').onclick = () => openToc();
+$('slide').oninput = e => { $('tNo').textContent = `${e.target.value} / ${N()}`; $('tName').textContent = chapter(+e.target.value).title; };
+$('slide').onchange = e => go(+e.target.value);
+$('pen').onclick = () => { placing = placing ? null : { new: true }; buttons(); if (placing) toast('点一下想写字的地方'); };
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   const t = b.dataset.tab;
   if (t === 'today') goToday(); else if (t === 'month') goMonth(new Date().getFullYear() === CONFIG.year ? new Date().getMonth() + 1 : 1); else if (t === 'toc') openToc(); else openMore();
 });
-addEventListener('keydown', e => { if (e.key === 'Escape') return closeSheet(); if (!openId && !$('app').hidden && !e.target.closest('input,textarea')) { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); } });
-{ // 左右滑动翻页
-  let t0 = null; const st = $('stage');
-  st.addEventListener('touchstart', e => { t0 = e.touches.length === 1 && (window.visualViewport?.scale || 1) < 1.05 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
-  st.addEventListener('touchend', e => { if (!t0) return; const t = e.changedTouches[0], x = t.clientX - t0[0], y = t.clientY - t0[1]; if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y) * 2 && Date.now() - t0[2] < 600) step(x < 0 ? 1 : -1); t0 = null; }, { passive: true });
+addEventListener('keydown', e => { if (e.key === 'Escape') return closeSheet(); if (!openId && map && !$('app').hidden && !e.target.closest('input,textarea')) { if (e.key === 'ArrowLeft') go(pn - 1); if (e.key === 'ArrowRight') go(pn + 1); } });
+
+/* ---------- 放大缩小 ---------- */
+let aspect = 1.415, W0 = 0, left = 0, topp = 0;
+const INK = 2100, small = () => W0 < 760;
+// focus：让页面上的 (cx, cy) 落在屏幕的 (vx, vy)
+function layout(z, focus) {
+  const st = $('stage'), sw = st.clientWidth, sh = st.clientHeight, pad = wide() && sh > 480 ? 20 : 0, paper = $('paper');
+  W0 = Math.max(200, Math.min(sw - pad * 2 - (innerHeight <= 480 && sw > sh ? 144 : 0), (sh - pad * 2) * aspect)); zoom = Math.max(1, Math.min(7, z));
+  const W = W0 * zoom, h = W / aspect; left = Math.max(0, (sw - W) / 2); topp = Math.max(0, (sh - h) / 2);
+  paper.style.transform = ''; paper.style.width = W + 'px'; paper.style.height = h + 'px'; paper.style.margin = `${topp}px 0 ${zoom > 1.05 ? 80 : 0}px ${left}px`;
+  $('ink').style.height = INK / aspect + 'px'; $('ink').style.transform = `scale(${W / INK})`;
+  if (focus) { st.scrollLeft = left + focus.cx * W - focus.vx; st.scrollTop = topp + focus.cy * h - focus.vy; }
+  buttons();
 }
-let rz, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => map && !$('app').hidden && draw(), 200); });
+function buttons() {
+  $('zoom').lastElementChild.textContent = zoom > 1.05 ? '看整页' : '放大';
+  $('pen').setAttribute('aria-pressed', !!placing); $('pen').lastElementChild.textContent = placing ? '取消' : '随处写';
+  $('paper').className = [prefs.mark && 'mark', placing && 'placing', $('paper').classList.contains('wait') && 'wait'].filter(Boolean).join(' ');
+}
+const at = (x, y) => { const r = $('paper').getBoundingClientRect(), q = $('stage').getBoundingClientRect(); return { cx: (x - r.left) / r.width, cy: (y - r.top) / r.height, vx: x - q.left, vy: y - q.top }; };
+function zoomTo(z, focus) { layout(z, focus); paint(); }
+// 点哪里，就把哪一栏放大到和屏幕一样宽（只是放大，页面还是完整的，往旁边拖就能看到别的栏）
+function zoomAt(x, y) {
+  const p = at(x, y), st = $('stage');
+  const c = chs.flatMap(g => g.panels).filter(q => q.page.n === pn).flatMap(q => q.crops).filter(c => c[2] - c[0] < 0.6 && p.cx > c[0] && p.cx < c[2] && p.cy > c[1] && p.cy < c[3]).sort((a, b) => (a[2] - a[0]) - (b[2] - b[0]))[0];
+  const vy = Math.min(p.vy, st.clientHeight * 0.4);
+  if (c) zoomTo(st.clientWidth / ((c[2] - c[0]) * W0), { cx: c[0], cy: p.cy, vx: 0, vy }); else zoomTo(small() ? 2.6 : 1.8, { ...p, vx: st.clientWidth / 2, vy: st.clientHeight / 2 });
+}
+$('zoom').onclick = () => { if (zoom > 1.05) return zoomTo(1); const r = $('stage').getBoundingClientRect(); const t = chapterDay(); t ? zoomTo(r.width / ((t[2] - t[0]) * W0), { cx: t[0], cy: 0, vx: 0, vy: 0 }) : zoomTo(small() ? 2.2 : 1.6, { cx: 0, cy: 0, vx: 0, vy: 0 }); };
+const chapterDay = () => { const d = iso(new Date()); return small() && chs.flatMap(g => g.panels).find(q => q.page.n === pn && q.date === d)?.crops[0]; };
+{ // 手势：一根手指左右滑翻页，两根手指放大缩小
+  let t0 = null, pz = null; const st = $('stage'), mid = t => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2], gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  st.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) { const m = mid(e.touches); pz = { d: gap(e.touches), z: zoom, f: at(...m), m, r: 1 }; t0 = null; const r = $('paper').getBoundingClientRect(); $('paper').style.transformOrigin = `${m[0] - r.left}px ${m[1] - r.top}px`; }
+    else t0 = e.touches.length === 1 && zoom < 1.05 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null;
+  }, { passive: true });
+  st.addEventListener('touchmove', e => {
+    if (!pz || e.touches.length !== 2) return; e.preventDefault();
+    const m = mid(e.touches); pz.r = Math.max(0.8 / pz.z, Math.min(7 / pz.z, gap(e.touches) / pz.d)); pz.now = m;
+    $('paper').style.transform = `translate(${m[0] - pz.m[0]}px,${m[1] - pz.m[1]}px) scale(${pz.r})`;
+  }, { passive: false });
+  const end = e => {
+    if (pz && e.touches.length < 2) { const p = pz; pz = null; const q = st.getBoundingClientRect(), m = p.now || p.m; $('paper').style.transformOrigin = '0 0'; const z = p.z * p.r; return zoomTo(z < 1.1 ? 1 : z, { cx: p.f.cx, cy: p.f.cy, vx: m[0] - q.left, vy: m[1] - q.top }); }
+    if (!t0 || !e.changedTouches.length) return; const t = e.changedTouches[0], x = t.clientX - t0[0], y = t.clientY - t0[1];
+    if (e.type === 'touchend' && Math.abs(x) > 50 && Math.abs(x) > Math.abs(y) * 1.6 && Date.now() - t0[2] < 800) go(pn + (x < 0 ? 1 : -1)); t0 = null;
+  };
+  st.addEventListener('touchend', end, { passive: true }); st.addEventListener('touchcancel', end, { passive: true });
+  st.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); layout(zoom * Math.exp(-e.deltaY / 200), at(e.clientX, e.clientY)); clearTimeout(st.w); st.w = setTimeout(paint, 200); }, { passive: false });
+}
+// 手机上整页时格子太小，第一下先放大，第二下才写
+$('paper').addEventListener('click', e => {
+  const f = e.target.closest('.f');
+  if (e.detail && zoom < 1.05 && small() && !placing && !f?.classList.contains('goto')) { e.stopPropagation(); return zoomAt(e.clientX, e.clientY); }
+  if (placing || (!f && chapter(pn).free)) { e.stopPropagation(); placeAt($('ink'), e); }
+}, true);
+let rz, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (map && !$('app').hidden) zoomTo(1); }, 200); });
 
 /* ---------- 画一页 ---------- */
 let turn = 0;
-function crops(p) { return wide() || full ? [[0, 0, 1, 1]] : p.crops; }
-let aspect = 1.419;
-async function draw(top) {
-  const me = ++turn, g = chs[gi], p = cur(), today = iso(new Date());
-  $('title').textContent = g.title;
-  $('zoom').hidden = wide() || p.crops[0].join() === '0,0,1,1'; $('zoom').setAttribute('aria-pressed', full);
-  $('zoom').lastElementChild.textContent = full ? '放大' : '整页';
-  $('pen').hidden = !!g.free; $('pen').setAttribute('aria-pressed', !!placing); $('pen').lastElementChild.textContent = placing ? '取消' : '随处写';
-  $('prev').disabled = gi === 0; $('next').disabled = gi === chs.length - 1;
-  $('chips').hidden = g.panels.length < 2;
-  $('chips').replaceChildren(...g.panels.map((q, i) => {
-    const b = el('button', { onclick: () => go(gi, i), className: q.date === today ? 'today' : '' }, el('b', { textContent: q.sub ? q.label.replace('周', '') : q.label }), q.sub || '');
-    b.setAttribute('aria-current', i === pi); if (q.sub) b.setAttribute('aria-label', `${q.label} ${q.sub}日`); return b;
-  }));
-  const chip = $('chips').children[pi]; if (chip) $('chips').scrollLeft = chip.offsetLeft - ($('chips').clientWidth - chip.offsetWidth) / 2;
-  const t = findToday(chs, new Date());
-  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', (b.dataset.tab === 'today' && t.g === g && t.i === pi) || (b.dataset.tab === 'month' && g.kind === 'month')));
-  drawNotice(g, p);
-
-  const stage = $('stage'), W = wide() ? Math.min(stage.clientWidth - 32, 1240, Math.max(760, (stage.clientHeight - 20) * aspect)) : Math.min(stage.clientWidth, full ? 9999 : 620);
-  const paper = $('paper'); paper.style.width = W + 'px'; paper.className = (prefs.hint ? 'hint ' : '') + (placing ? 'placing' : '');
-  try { const v = (await getDoc().getPage(p.page.n)).getViewport({ scale: 1 }); aspect = v.width / v.height; } catch { return; }
+async function turnPage() {
+  const me = ++turn, g = chapter(pn);
+  $('tName').textContent = g.title; $('tNo').textContent = `${pn} / ${N()}`; $('slide').value = pn; $('slide').setAttribute('aria-valuetext', `第 ${pn} 页，${g.title}`);
+  $('prev').disabled = pn === 1; $('next').disabled = pn === N(); $('pen').hidden = !!g.free;
+  const t = findToday(chs, new Date()), tp = t.g?.panels[t.i].page.n;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', (b.dataset.tab === 'today' && tp === pn) || (b.dataset.tab === 'month' && g.kind === 'month')));
+  $('paper').querySelector('canvas')?.remove(); $('ink').replaceChildren(); $('paper').classList.add('wait');
+  try { const v = (await getDoc().getPage(pn)).getViewport({ scale: 1 }); aspect = v.width / v.height; } catch { return; }
   if (me !== turn) return;
-  const strips = crops(p).map(c => {
-    const w = c[2] - c[0], h = c[3] - c[1], s = el('div', { className: 'strip wait' }); s.style.aspectRatio = `${w * aspect} / ${h}`; s.crop = c; s.k = W / w; // k：整页在当前放大倍数下有多宽
-    s.onclick = e => { if (placing || (g.free && !e.target.closest('.f'))) placeAt(s, e); };
-    fillStrip(s, p.page); return s;
-  });
-  paper.replaceChildren(...strips); fitAll();
-  if (top) stage.scrollTop = 0;
-  const px = Math.min(window.devicePixelRatio || 1, 2.5) * W;
-  for (const s of strips) {
-    try { const c = await renderCrop(p.page.n, s.crop, px); if (me !== turn) return; s.prepend(c); s.classList.remove('wait'); tint(c, me); }
-    catch (e) { console.error(e); if (me === turn) toast('这一页没画出来，换一页再回来试试'); }
-  }
-  // 提前画好下一栏，翻过去就不用等
-  const nx = g.panels[pi + 1] || chs[gi + 1]?.panels[0]; if (nx) setTimeout(() => { if (me === turn) for (const c of crops(nx)) renderCrop(nx.page.n, c, px).catch(() => {}); }, 300);
+  layout(1); $('stage').scrollTop = $('stage').scrollLeft = 0; refresh(); paint();
+  if (edits > 40 && Date.now() - (prefs.backupAt || prefs.since || Date.now()) > 7 * 864e5 && !turnPage.told) { turnPage.told = 1; toast('有一阵子没备份了，存一份更放心', '备份', backup); }
 }
-function tint(c, me) { try { const d = c.getContext('2d').getImageData(3, c.height >> 1, 1, 1).data; if (me === turn) $('app').style.background = `rgb(${d[0]},${d[1]},${d[2]})`; } catch { /* 取不到颜色就用默认底色 */ } }
-function drawNotice(g, p) {
-  const n = $('notice'); n.replaceChildren();
-  const tip = (t, act, fn) => n.append(el('div', { className: 'tip' }, el('span', { textContent: t }), el('button', { textContent: act, onclick: fn })));
-  if (banner && g.id === 'f4') tip(banner, '目录', openToc);
-  const k = g.kind === 'front' || g.kind === 'other' ? (g.free ? 'free' : g.tip || g.id) : g.tip || g.kind;
-  if (g.guide && !prefs.tips[k]) tip(g.guide, '知道了', () => { prefs.tips[k] = 1; savePrefs(); drawNotice(g, p); });
-  if (edits > 40 && Date.now() - (prefs.backupAt || prefs.since || Date.now()) > 7 * 864e5) tip('有一阵子没备份了，存一份更放心。', '备份', backup);
-  if (p.id === 'health') {
-    const now = new Date(), d = now.getFullYear() === CONFIG.year && now.getMonth() + 1 === g.month ? now.getDate() : 1;
-    n.append(el('button', { className: 'btn quick', textContent: `记录 ${g.month}月${d}日`, onclick: () => openHealth(p.page, pageFields(p.page).find(f => f.id === 'h' + d)) }));
-  }
+let paintNo = 0;
+async function paint() {
+  const me = ++paintNo, n = pn, dpr = Math.min(window.devicePixelRatio || 1, 2.5), all = [0, 0, 1, 1];
+  try {
+    const c = await renderCrop(n, all, dpr * W0 * zoom); if (me !== paintNo || n !== pn) return;
+    const old = $('paper').querySelector('canvas'); if (old !== c) { old?.remove(); $('paper').prepend(c); } $('paper').classList.remove('wait');
+  } catch (e) { console.error(e); if (me === paintNo) toast('这一页没画出来，翻一页再回来试试'); return; }
+  if (zoom < 1.05) setTimeout(async () => { for (const k of [n + 1, n - 1]) if (me === paintNo && k > 0 && k <= N()) await renderCrop(k, all, dpr * W0).catch(() => {}); }, 150);
 }
-const place = (e, s, f) => { const [x0, y0, x1, y1] = s.crop, w = x1 - x0, h = y1 - y0; e.style.cssText += `left:${(f.x0 - x0) / w * 100}%;top:${(f.y0 - y0) / h * 100}%;width:${(f.x1 - f.x0) / w * 100}%;height:${(f.y1 - f.y0) / h * 100}%;`; };
-const inside = (f, c) => { const x = (f.x0 + f.x1) / 2, y = (f.y0 + f.y1) / 2; return x > c[0] && x < c[2] && y > c[1] && y < c[3]; };
+const place = (e, f) => { e.style.cssText += `left:${f.x0 * 100}%;top:${f.y0 * 100}%;width:${(f.x1 - f.x0) * 100}%;height:${(f.y1 - f.y0) * 100}%;`; };
 const TICK = '<path d="M5 13l5 5L20 6"/>', DOT = '<circle cx="12" cy="12" r="5" fill="currentColor"/>';
-function fillStrip(s, page) {
-  s.querySelectorAll('.f,.marks,.vt').forEach(e => e.remove());
+function fill(s, page) {
+  s.replaceChildren();
   const sc = pageScope(page) + '|', hs = []; let marks = '';
   for (const f of pageFields(page)) {
-    if (!inside(f, s.crop)) continue;
     const b = el('button', { className: 'f ' + f.kind, type: 'button' }), key = sc + f.id; b.f = f; b.key = key; b.setAttribute('aria-label', f.label);
     if (f.kind === 'text') { if (!f.one && !f.center) b.classList.add('big'); if (f.center) b.classList.add('mid'); if (f.right) b.classList.add('end'); setText(b, S.val(key)); b.onclick = () => openEditor(page, f); }
     if (f.kind === 'check') { const show = () => { const on = !!S.val(key); b.replaceChildren(...(on ? [svg(f.mark === 'dot' ? DOT : TICK)] : [])); b.setAttribute('aria-pressed', on); b.classList.toggle('has', on); }; b.setAttribute('aria-label', f.label + (f.mark === 'dot' ? ' 标重点' : ' 打勾')); show(); b.onclick = () => { put(key, !S.val(key)); show(); }; }
     if (f.kind === 'goto') b.onclick = () => goMonth(f.month);
     if (f.kind === 'trackers') {
       b.onclick = () => openTrackers(page);
-      for (let i = 0; i < 7; i++) { const t = S.val(`${sc}tr${i}`); if (t) { const v = el('i', { className: 'vt', textContent: t }); place(v, s, { x0: H.tr(i) - 0.0085, x1: H.tr(i) + 0.0085, y0: f.y0, y1: f.y1 }); v.style.fontSize = Math.max(8, s.k * 0.0115) + 'px'; v.style.fontStyle = 'normal'; s.append(v); } }
+      for (let i = 0; i < 7; i++) { const t = S.val(`${sc}tr${i}`); if (t) { const v = el('i', { className: 'vt', textContent: t }); place(v, { x0: H.tr(i) - 0.0085, x1: H.tr(i) + 0.0085, y0: f.y0, y1: f.y1 }); v.style.fontSize = INK * 0.0105 + 'px'; v.style.fontStyle = 'normal'; s.append(v); } }
     }
     if (f.kind === 'health') {
       const v = k => S.val(`${key}.${k}`), cy = (f.y0 + f.y1) / 2, dot = x => { marks += `<circle cx="${x * 1000}" cy="${cy * 1000 / aspect}" r="4"/>`; };
       if (isNum(v('mood'))) dot(H.mood[v('mood')]);
       if (isNum(v('sleep'))) { dot(H.sleep[v('sleep')]); hs.push([H.sleep[v('sleep')], cy, f.n]); }
       for (let i = 0; i < 7; i++) if (v('t' + i)) dot(H.tr(i));
-      if (v('memo')) { const m = el('div', { className: 'f has' }); m.style.pointerEvents = 'none'; m.f = { one: true }; place(m, s, { x0: 0.832, x1: 0.949, y0: f.y0, y1: f.y1 }); setText(m, v('memo')); s.append(m); }
+      if (v('memo')) { const m = el('div', { className: 'f has' }); m.style.pointerEvents = 'none'; m.f = { one: true }; place(m, { x0: 0.832, x1: 0.949, y0: f.y0, y1: f.y1 }); setText(m, v('memo')); s.append(m); }
       b.onclick = () => openHealth(page, f);
     }
-    place(b, s, f); s.append(b);
+    place(b, f); s.append(b);
   }
   if (marks) {
     let ln = ''; hs.forEach((a, i) => { const q = hs[i - 1]; if (q && a[2] - q[2] === 1) ln += `<polyline points="${q[0] * 1000},${q[1] * 1000 / aspect} ${a[0] * 1000},${a[1] * 1000 / aspect}"/>`; });
-    const c = s.crop, m = svg(ln + marks, `${c[0] * 1000} ${c[1] * 1000 / aspect} ${(c[2] - c[0]) * 1000} ${(c[3] - c[1]) * 1000 / aspect}`, 'marks'); m.setAttribute('preserveAspectRatio', 'none'); s.append(m);
+    s.append(svg(ln + marks, `0 0 1000 ${1000 / aspect}`, 'marks'));
   }
   for (const [k, e] of S.entries) if (k.startsWith(sc + 'free.') && S.filled(e)) {
-    const o = e.v, c = s.crop; if (o.x < c[0] - 0.005 || o.x > c[2] || o.y < c[1] - 0.005 || o.y > c[3]) continue;
-    const b = el('button', { className: 'f free has', type: 'button' }, el('span', { textContent: o.t })); b.key = k;
-    b.style.cssText = `left:${(o.x - c[0]) / (c[2] - c[0]) * 100}%;top:${(o.y - c[1]) / (c[3] - c[1]) * 100}%;width:${o.w / (c[2] - c[0]) * 100}%;font-size:${Math.max(11, s.k * 0.0135)}px`;
+    const o = e.v, b = el('button', { className: 'f free has', type: 'button' }, el('span', { textContent: o.t })); b.key = k;
+    b.style.cssText = `left:${o.x * 100}%;top:${o.y * 100}%;width:${o.w * 100}%;font-size:${INK * 0.012}px`;
     b.setAttribute('aria-label', '自由文字：' + o.t); b.onclick = ev => { if (placing) return; ev.stopPropagation(); openFree(page, k); }; s.append(b);
   }
 }
 const isNum = v => typeof v === 'number';
-function setText(b, v) { b.classList.toggle('has', !!v); b.replaceChildren(...(v ? [el('span', { textContent: v })] : [])); if (b.f?.cover) b.style.backgroundColor = v ? '#f6f3ebe8' : ''; }
+function setText(b, v) { b.classList.toggle('has', !!v); b.replaceChildren(...(v ? [el('span', { textContent: v })] : [])); }
 function fit(b) {
   const s = b.firstElementChild; if (!s || b.classList.contains('free') || s.tagName !== 'SPAN') return;
-  const h = b.clientHeight, k = b.closest('.strip').k, max = Math.max(9, Math.min(h * 0.62, b.f.one || b.f.center ? 17 : 16, k * 0.0165));
-  let z = max; b.style.fontSize = z + 'px'; while (z > 7 && (s.scrollHeight > h + 1 || s.scrollWidth > b.clientWidth + 1)) b.style.fontSize = (z -= 0.75) + 'px';
+  const h = b.clientHeight; let z = Math.min(h * 0.62, INK * (b.f.one || b.f.center ? 0.0112 : 0.012));
+  b.style.fontSize = z + 'px'; while (z > 11 && (s.scrollHeight > h + 1 || s.scrollWidth > b.clientWidth + 1)) b.style.fontSize = (z -= 1) + 'px';
 }
-const fitAll = () => $('paper').querySelectorAll('.f.has').forEach(fit);
-function refresh() { $('paper').querySelectorAll('.strip').forEach(s => fillStrip(s, cur().page)); fitAll(); }
+function refresh() { fill($('ink'), page()); $('ink').querySelectorAll('.f.has').forEach(fit); }
 
 /* ---------- 面板 ---------- */
 let openId = null, pushed = false, flush = null;
@@ -247,11 +254,13 @@ function showField(key) {
   const b = [...$('paper').querySelectorAll('.f')].find(e => e.key === key); if (!b) return; b.classList.add('on');
   const st = $('stage'); st.style.paddingBottom = '70vh'; const r = b.getBoundingClientRect(), q = st.getBoundingClientRect();
   st.scrollTop += r.top - q.top - Math.min(90, q.height * 0.15);
+  if (r.left < q.left || r.right > q.right) st.scrollLeft += r.left - q.left - Math.max(8, (q.width - r.width) / 2);
   return b;
 }
 function openEditor(page, f) {
+  $('tip').hidden = true; if (!prefs.tipped) { prefs.tipped = 1; savePrefs(); }
   flush?.(); flush = null; const sc = pageScope(page) + '|', key = sc + f.id, old = S.val(key) || '';
-  const list = pageFields(page).filter(q => q.kind === 'text' && !q.dup && crops(cur()).some(c => inside(q, c))), i = list.findIndex(q => q.id === f.id);
+  const list = pageFields(page).filter(q => q.kind === 'text' && !q.dup), i = list.findIndex(q => q.id === f.id);
   showField(key);
   const ta = el('textarea', { id: 'ta', value: old, rows: f.one ? 2 : 5, placeholder: '写在这里', enterKeyHint: f.one ? 'next' : 'enter' }); ta.setAttribute('aria-labelledby', 'shTitle');
   let t, last = old; const save = () => { clearTimeout(t); const v = ta.value.trimEnd(); if (v !== last) { last = v; put(key, v); } };
@@ -267,10 +276,11 @@ function openEditor(page, f) {
 }
 /* 自由文字 */
 function placeAt(s, e) {
-  const r = s.getBoundingClientRect(), c = s.crop, x = c[0] + (e.clientX - r.left) / r.width * (c[2] - c[0]), y = c[1] + (e.clientY - r.top) / r.height * (c[3] - c[1]) - 0.012;
-  const w = Math.min(0.32, Math.max(0.07, (x < 0.5 && c[2] > 0.55 ? 0.49 : Math.min(c[2], 0.985)) - x)), page = cur().page, mv = placing?.move; placing = null; $('toast').classList.remove('show');
-  if (mv) { put(mv, { ...S.val(mv), x, y, w }); return draw(); }
-  openFree(page, `${pageScope(page)}|free.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, { x, y, w, t: '' });
+  const r = s.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height - 0.012;
+  const w = Math.max(0.07, Math.min(0.32, (x < 0.5 ? 0.49 : 0.985) - x)), mv = placing?.move; placing = null; $('toast').classList.remove('show'); buttons();
+  if (mv) { put(mv, { ...S.val(mv), x, y, w }); return refresh(); }
+  if (small() && zoom < 1.05) zoomAt(e.clientX, e.clientY);
+  openFree(page(), `${pageScope(page())}|free.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, { x, y, w, t: '' });
 }
 function openFree(page, key, fresh) {
   flush?.(); flush = null; const o = fresh || S.val(key); let t, last = o.t;
@@ -279,8 +289,8 @@ function openFree(page, key, fresh) {
   ta.oninput = () => { clearTimeout(t); t = setTimeout(save, 400); };
   $('sheet').replaceChildren(head('自由写'), ta, el('div', { className: 'row' },
     el('button', { className: 'btn', textContent: '删除', onclick: () => { const v = S.val(key); ta.value = ''; save(); closeSheet(); if (v) toast('已删除', '撤销', () => { put(key, v); refresh(); }); } }),
-    el('button', { className: 'btn', textContent: '换个位置', onclick: () => { save(); if (!S.val(key)) return; closeSheet(); placing = { move: key }; draw(); toast('点一下新的位置'); } })));
-  draw(); flush = save; openSheet('sheet'); ta.focus({ preventScroll: true });
+    el('button', { className: 'btn', textContent: '换个位置', onclick: () => { save(); if (!S.val(key)) return; closeSheet(); placing = { move: key }; buttons(); toast('点一下新的位置'); } })));
+  flush = save; openSheet('sheet'); ta.focus({ preventScroll: true });
 }
 /* 健康记录 */
 const FACES = ['<circle cx="12" cy="12" r="9"/><path d="M8.5 16.2c2-2 5-2 7 0M9 10h.01M15 10h.01"/>', '<circle cx="12" cy="12" r="9"/><path d="M8.5 15h7M9 10h.01M15 10h.01"/>', '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.3c2 2.4 5 2.4 7 0M9 10h.01M15 10h.01"/>'];
@@ -307,7 +317,7 @@ function openTrackers(page, back) {
 
 /* ---------- 目录、更多 ---------- */
 function openToc() {
-  const now = chs[gi], btn = (g, t) => el('button', { textContent: t || g.title, className: g === now ? 'now' : '', onclick: () => { closeSheet(); go(chs.indexOf(g)); } });
+  const now = chapter(pn), btn = (g, t) => el('button', { textContent: t || g.title, className: g === now ? 'now' : '', onclick: () => { closeSheet(); go(g.panels[0].page.n); } });
   const kids = [head('目录', '关闭')], fr = chs.filter(g => g.kind === 'front' && !(g.free && g.panels[0].page.n < 3));
   if (fr.length) kids.push(el('h3', { textContent: '认识自己' }), el('div', { className: 'tocrow' }, ...fr.map(g => btn(g))));
   const ms = chs.filter(g => g.kind === 'month'); if (ms.length) kids.push(el('h3', { textContent: '每个月、每一周' }));
@@ -317,7 +327,7 @@ function openToc() {
   $('toc').replaceChildren(...kids); openSheet('toc'); $('toc').querySelector('.now')?.scrollIntoView({ block: 'center' });
 }
 async function backup() {
-  if (await saveFile(new Blob([S.makeBackup(CONFIG.year)], { type: 'application/json' }), `${CONFIG.name}-备份-${iso(new Date())}.json`)) { prefs.backupAt = Date.now(); edits = 0; S.setKV('edits', 0).catch(() => {}); savePrefs(); toast('备份好了，建议再存一份到网盘或电脑'); if (openId === 'more') openMore(); else draw(); }
+  if (await saveFile(new Blob([S.makeBackup(CONFIG.year)], { type: 'application/json' }), `${CONFIG.name}-备份-${iso(new Date())}.json`)) { prefs.backupAt = Date.now(); edits = 0; S.setKV('edits', 0).catch(() => {}); savePrefs(); toast('备份好了，建议再存一份到网盘或电脑'); if (openId === 'more') openMore(); }
 }
 function openMore() {
   const item = (t, d, fn, cls = '') => el('button', { onclick: fn, className: cls }, t, el('small', { textContent: d }));
@@ -327,8 +337,8 @@ function openMore() {
     item('备份我写的内容', prefs.backupAt ? `上次备份：${new Date(prefs.backupAt).toLocaleDateString('zh-CN')}` : `现在有 ${n} 处内容。换手机、清理浏览器之前一定要备份。`, backup),
     pick('从备份恢复', '换了设备：先导入手帐，再选备份文件。', 'application/json,.json', restore),
     item('导出写好的 PDF', '把写的内容印在手帐上，存成一份新 PDF，可以打印。', doExport),
-    item(prefs.hint ? '不标出能写的格子' : '标出能写的格子', prefs.hint ? '现在能写的地方有一层淡蓝色。' : '用淡蓝色显示哪里能写。', () => { prefs.hint = !prefs.hint; savePrefs(); closeSheet(); draw(); }),
-    item('重新看每页的说明', '每种页面第一次打开时的用法提示。', () => { prefs.tips = {}; savePrefs(); closeSheet(); draw(); }),
+    ...(chapter(pn).guide ? [item('这一页怎么写', chapter(pn).guide, () => closeSheet())] : []),
+    item(prefs.mark ? '不标出能写的格子' : '标出能写的格子', prefs.mark ? '现在能写的地方有一层淡蓝色。' : '平时保持原样，需要时用淡蓝色显示哪里能写。', () => { prefs.mark = !prefs.mark; savePrefs(); closeSheet(); buttons(); }),
     pick('换一份手帐文件', '比如卖家更新了版本。写过的内容会保留。', 'application/pdf,.pdf', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); welcome(); importPdf(f); } }),
     item('全部删除', '删掉这台设备上的手帐和写过的内容。', wipe, 'danger')),
     el('p', { style: 'margin-top:16px', textContent: '手帐和内容只存在这台设备的浏览器里，不会上传，也不会自动同步到别的设备。' }));
@@ -360,7 +370,7 @@ document.title = CONFIG.name;
     const buf = await S.getKV('pdf'); if (!buf) return welcome();
     await openPdf(buf); let m = await S.getKV('map');
     if (!m || m.v !== MAP_VERSION) { m = await recognise(getDoc().numPages); await S.setKV('map', m).catch(() => {}); }
-    pdfBuf = null; start(m);
+    pdfBuf = null; const last = await S.getKV('at'); start(m, typeof last === 'number' ? last : 1);
   } catch (e) { console.error(e); welcome(); if (e?.name) fail('这个浏览器现在不能保存内容。如果开了无痕模式，请关掉再试。'); }
 })();
 if ('serviceWorker' in navigator && isSecureContext && !window.claude) navigator.serviceWorker.register('./sw.js').catch(() => {});

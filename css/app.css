@@ -31,44 +31,37 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #progress p{margin:14px 0 8px;font-size:15px}
 .privacy{position:relative;font-size:14px;color:#c9d4f3;text-align:center;margin:16px 0 0}
 
-/* 手帐 */
-#app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper)}
-header{flex:none;padding-top:var(--safe-t);background:#fff;border-bottom:1px solid var(--line)}
-.bar1{display:flex;align-items:center;max-width:1100px;margin:auto}
-.ic{width:52px;height:48px;display:grid;place-items:center;flex:none}.ic svg{width:24px}.ic:disabled{opacity:.25}
-#title{flex:1;height:48px;font-weight:600;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#chips{display:flex;gap:4px;overflow-x:auto;padding:0 10px 8px;scrollbar-width:none;justify-content:safe center}
-#chips::-webkit-scrollbar{display:none}
-#chips button{flex:none;min-width:44px;height:44px;padding:0 9px;border-radius:12px;font-size:14px;line-height:1.2;color:var(--soft)}
-#chips button b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
-#chips .today{box-shadow:inset 0 0 0 1.5px var(--teal)}
-#chips [aria-current=true]{background:var(--night);color:#cfd9f5}#chips [aria-current=true] b{color:#fff}
-#stage{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;outline:0;padding-bottom:76px}
-#notice{max-width:720px;margin:auto}
-.tip{display:flex;gap:6px;align-items:flex-start;margin:10px 12px 4px;padding:10px 4px 10px 14px;background:#fffc;border-radius:14px;font-size:15px;line-height:1.5}
-.tip span{flex:1;padding:4px 0}.tip button{flex:none;min-width:44px;min-height:36px;color:var(--teal);font-weight:600;padding:0 10px}
-.quick{display:block;margin:10px 12px;width:calc(100% - 24px);background:#fff}
-#paper{margin:0 auto;position:relative}
-.strip{position:relative;overflow:hidden;width:100%}
-.strip canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.strip.wait::after{content:"正在画这一页…";position:absolute;inset:0;display:grid;place-items:start center;padding-top:90px;color:var(--soft);font-size:15px}
-.f{position:absolute;display:flex;align-items:center;color:var(--pen);font-family:"Kaiti SC",STKaiti,KaiTi,"PingFang SC","Noto Sans CJK SC",sans-serif;line-height:1.22;text-align:left;overflow:hidden;border-radius:3px;padding:0 1px;cursor:text}
+/* 手帐：原来的整页，不裁切、不加底色 */
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:#dfe3ea}
+#app>header{flex:none;display:flex;align-items:center;padding-top:var(--safe-t);background:#fff;border-bottom:1px solid var(--line)}
+.ic{width:56px;height:52px;display:grid;place-items:center;flex:none}.ic svg{width:24px}.ic:disabled{opacity:.25}
+#title{flex:1;height:52px;line-height:1.25;overflow:hidden}
+#title b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#title span{font-size:13px;color:var(--soft)}
+#stage{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;outline:0;touch-action:pan-x pan-y}
+#paper{position:relative;transform-origin:0 0;background:#fff;box-shadow:0 2px 14px #14224f26;overflow:hidden}
+#paper canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#paper.wait::after{content:"正在翻页…";position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font-size:15px}
+/* 字写在一张固定大小的透明纸上，再跟着页面一起缩放，所以放大缩小时位置不会跑 */
+#ink{position:absolute;left:0;top:0;width:2100px;transform-origin:0 0;z-index:1}
+.f{position:absolute;display:flex;align-items:center;color:var(--pen);font-family:"Kaiti SC",STKaiti,KaiTi,"PingFang SC","Noto Sans CJK SC",sans-serif;line-height:1.22;text-align:left;overflow:hidden;padding:0 4px;cursor:text}
 .f.big{align-items:flex-start}.f.mid{justify-content:center;text-align:center}.f.end{justify-content:flex-end}
 .f>span{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100%;max-width:100%}
 .f.check,.f.goto,.f.health,.f.trackers{cursor:pointer}
-.f svg{position:absolute;inset:0;margin:auto;width:min(100%,30px);height:100%;stroke:var(--pen);stroke-width:2.6}
-.hint .f:not(.has):not(.goto):not(.check){background:#2f8fb314}
-.hint .f:not(.has):not(.goto):not(.check):not(.health){box-shadow:inset 0 0 0 1px #fff8}
-@media(hover:hover){.f:hover{background:#2f8fb326!important}}
-.f.on{background:#2f8fb340!important}
-.free{position:absolute;overflow:visible;align-items:flex-start;min-width:30px;min-height:24px;cursor:pointer}
+.f svg{position:absolute;inset:0;margin:auto;width:86%;height:86%;stroke:var(--pen);stroke-width:2.6}
+.mark .f:not(.has):not(.goto){background:#2f8fb31c}
+@media(hover:hover){.f:hover{background:#2f8fb31f}}
+.f.on{background:#2f8fb333!important}
+.f.free{overflow:visible;align-items:flex-start;min-height:40px;cursor:pointer}
 .marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.marks circle{fill:var(--pen);stroke:none}.marks polyline{stroke:var(--pen);stroke-width:1.4;opacity:.55;vector-effect:non-scaling-stroke}
+.marks circle{fill:var(--pen);stroke:none}.marks polyline{stroke:var(--pen);stroke-width:1.4;opacity:.55}
 .vt{position:absolute;writing-mode:vertical-rl;color:var(--pen);overflow:hidden;display:flex;align-items:center;line-height:1;pointer-events:none;white-space:nowrap}
-.placing .strip{cursor:crosshair}.placing .f{pointer-events:none}
-#tools{position:absolute;right:12px;bottom:calc(var(--safe-b) + 68px);display:flex;gap:8px}
+.placing{cursor:crosshair}.placing .f{pointer-events:none}
+#tools{position:absolute;right:12px;bottom:calc(var(--safe-b) + 108px);display:flex;gap:8px;z-index:2}
 #tools button{display:flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:22px;background:#fff;box-shadow:0 2px 10px #14224f2e;font-size:14px;font-weight:600}
 #tools svg{width:18px;height:18px}#tools [aria-pressed=true]{background:var(--night);color:#fff}
+#tip{position:absolute;left:12px;right:12px;top:calc(var(--safe-t) + 64px);z-index:3;display:flex;align-items:center;gap:8px;max-width:520px;margin:auto;padding:8px 6px 8px 16px;background:#fff;border-radius:14px;box-shadow:0 2px 12px #14224f2e;font-size:15px;line-height:1.45}
+#tip span{flex:1}#tip button{flex:none;min-width:64px;min-height:44px;color:var(--teal);font-weight:600}
+#slide{flex:none;width:calc(100% - 32px);max-width:720px;margin:0 auto;height:40px;accent-color:var(--night);background:none}
 #tabs{flex:none;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
 #tabs button{flex:1;height:56px;font-size:13px;color:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.3}
 #tabs svg{width:24px;height:24px}#tabs [data-tab=more] svg,#tabs [data-tab=toc] svg{stroke-width:2.2}
@@ -104,5 +97,9 @@ textarea:focus,.sheet input[type=text]:focus{outline:0;border-color:var(--teal)}
 #inapp{position:fixed;inset:0;background:#0b1433ee;z-index:20;display:grid;place-items:start center;padding:calc(var(--safe-t) + 60px) 20px}
 #inapp>div{background:#fff;border-radius:22px;padding:22px;max-width:400px;font-size:16px}#inapp b{font-size:18px}#inapp p b{font-size:inherit}
 #inapp .link{width:100%;justify-content:center}
-@media(min-width:900px){#tools{right:24px;bottom:24px}#tabs{order:-1;border:0;border-bottom:1px solid var(--line);justify-content:center;padding-top:var(--safe-t)}#tabs button{flex:0 0 96px}header{padding-top:0}.sheet{border-radius:22px;bottom:24px}.sheet.tall{height:min(88%,820px)}#stage{padding:16px 0 90px}#toast{bottom:90px}}
+@media(min-width:900px) and (min-height:481px){#tools{right:24px;bottom:64px}#tabs{order:-1;border:0;border-bottom:1px solid var(--line);justify-content:center;padding:var(--safe-t) 0 0}#tabs button{flex:0 0 96px}#app>header{padding-top:0}#tip{top:132px}.sheet{border-radius:22px;bottom:24px}.sheet.tall{height:min(88%,820px)}#toast{bottom:120px}}
+/* 手机横过来：按钮收到两边，不挡页面 */
+@media(max-height:480px){#app>header{position:absolute;z-index:2;left:max(4px,env(safe-area-inset-left));top:6px;width:64px;flex-wrap:wrap;border:0;border-radius:14px;padding:0;background:none}.ic{width:32px;height:52px}#title{order:-1;flex:0 0 64px;height:56px}#title b{font-size:13px;white-space:normal}#title span{font-size:12px}
+#slide{display:none}#tabs{position:absolute;z-index:2;right:max(4px,env(safe-area-inset-right));top:6px;width:64px;flex-direction:column;border:0;padding:0;background:none}#tabs button{flex:0 0 44px;font-size:14px}#tabs svg{display:none}
+#tools{right:auto;left:max(4px,env(safe-area-inset-left));bottom:8px;flex-direction:column}#tools button{width:64px;padding:0;justify-content:center;font-size:13px}#tools svg{display:none}#tip{top:10px;left:84px;right:84px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

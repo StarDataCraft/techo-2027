@@ -26,7 +26,7 @@ export function dayFields(day, x) {
       f.push(T(`${day}.${k}.${i + 6}`, X(a), y + 0.001, X(b), y + HOUR_STEP - 0.001, `${cn} ${i + 6} 点 · ${n}`, { ...line, hint: h }));
     }
   const d = [['不太顺的事', '没做好、不开心的事，写一句就放下。'], ['开心的事', '顺利的、感动的、值得记住的事。'], ['明天的小目标', '哪怕是很小的一件事也很好。']];
-  d.forEach(([n, h], i) => f.push(T(`${day}.diary${i}`, X(0.02), 0.8668 + i * 0.0346, X(0.985), 0.8998 + i * 0.0346, `${cn} · 三行日记：${n}`, { ...line, hint: h, cover: true })));
+  d.forEach(([n, h], i) => f.push(T(`${day}.diary${i}`, X(0.02), 0.8668 + i * 0.0346, X(0.985), 0.8998 + i * 0.0346, `${cn} · 三行日记：${n}`, { ...line, hint: h })));
   return f;
 }
 export const goalFields = () => [

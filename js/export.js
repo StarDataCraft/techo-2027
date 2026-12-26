@@ -35,7 +35,7 @@ export function drawPage(ctx, p, W, HH) {
   let n = 0; const sleep = [];
   for (const f of pageFields(p)) {
     const x = f.x0 * W, y = f.y0 * HH, w = (f.x1 - f.x0) * W, h = (f.y1 - f.y0) * HH, v = val(sc + f.id);
-    if (f.kind === 'text' && v) { n++; text(ctx, v, x + 2 * u, y, w - 4 * u, h, Math.min(h * 0.62, f.one || f.center ? 13 * u : 14 * u), { mid: f.one || f.center, center: f.center, right: f.right }); }
+    if (f.kind === 'text' && v) { n++; text(ctx, v, x + 2 * u, y, w - 4 * u, h, Math.min(h * 0.62, f.one || f.center ? 11.8 * u : 12.6 * u), { mid: f.one || f.center, center: f.center, right: f.right }); }
     if (f.kind === 'check' && v) {
       n++; const cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h) * 0.32;
       if (f.mark === 'dot') dot(cx / W, cy / HH, 4); else { ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.moveTo(cx - s, cy); ctx.lineTo(cx - s * 0.2, cy + s * 0.8); ctx.lineTo(cx + s * 1.2, cy - s); ctx.stroke(); }
@@ -52,7 +52,7 @@ export function drawPage(ctx, p, W, HH) {
   ctx.globalAlpha = 0.55; ctx.lineWidth = 1.3 * u;
   sleep.forEach((s, i) => { const b = sleep[i - 1]; if (b && s[2] - b[2] === 1) { ctx.beginPath(); ctx.moveTo(b[0] * W, b[1] * HH); ctx.lineTo(s[0] * W, s[1] * HH); ctx.stroke(); } });
   ctx.globalAlpha = 1;
-  for (const [k, e] of entries) if (k.startsWith(sc + 'free.') && filled(e)) { n++; const o = e.v; text(ctx, o.t, o.x * W, o.y * HH, o.w * W, (1 - o.y) * HH, 14 * u); }
+  for (const [k, e] of entries) if (k.startsWith(sc + 'free.') && filled(e)) { n++; const o = e.v; text(ctx, o.t, o.x * W, o.y * HH, o.w * W, (1 - o.y) * HH, 12.6 * u); }
   return n;
 }
 export async function exportPdf(buf, map, onStep) {
