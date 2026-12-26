@@ -1,6 +1,7 @@
 // 把写的内容印回手帐，生成一份新的 PDF（在本机完成）
 import { entries, filled, val } from './store.js';
-import { pageFields, pageScope } from './planner.js';
+import { pathOf, HL, UNIT } from './ink.js';
+import { pageFields, pageScope, pageTag } from './planner.js';
 import { H } from './templates.js';
 const INK = '#23408f', FONT = '"Kaiti SC",STKaiti,KaiTi,"PingFang SC","Noto Sans CJK SC",sans-serif';
 
@@ -54,22 +55,29 @@ export function drawPage(ctx, p, W, HH) {
   ctx.globalAlpha = 0.55; ctx.lineWidth = 1.3 * u;
   sleep.forEach((s, i) => { const b = sleep[i - 1]; if (b && s[2] - b[2] === 1) { ctx.beginPath(); ctx.moveTo(b[0] * W, b[1] * HH); ctx.lineTo(s[0] * W, s[1] * HH); ctx.stroke(); } });
   ctx.globalAlpha = 1;
-  for (const [k, e] of entries) if (k.startsWith(sc + 'free.') && filled(e)) { n++; const o = e.v; text(ctx, o.t, o.x * W, o.y * HH, o.w * W, (1 - o.y) * HH, 12.6 * u); }
+  for (const [k, e] of entries) if (k.startsWith(sc + 'free.') && filled(e) && (e.v.p ?? pageTag(p)) === pageTag(p)) { n++; const o = e.v; text(ctx, o.t, o.x * W, o.y * HH, o.w * W, (1 - o.y) * HH, 12.6 * u); }
   return n;
 }
 export async function exportPdf(buf, map, onStep) {
   await loadLib();
-  const { PDFDocument } = window.PDFLib, d = await PDFDocument.load(buf, { ignoreEncryption: true }), ps = d.getPages();
+  const { PDFDocument, rgb, BlendMode } = window.PDFLib, d = await PDFDocument.load(buf, { ignoreEncryption: true }), ps = d.getPages();
   let done = 0;
   for (const p of map.pages) {
     const sc = pageScope(p) + '|';
     if (![...entries].some(([k, e]) => k.startsWith(sc) && filled(e))) continue;
+    const mine = `${sc}ink.${pageTag(p)}.`, ink = [...entries].filter(([k, e]) => k.startsWith(mine) && filled(e)).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, e]) => e.v);
     const pg = ps[p.n - 1], b = pg.getCropBox(), W = 2100, h = Math.round(W * b.height / b.width), c = document.createElement('canvas');
     c.width = W; c.height = h;
-    if (!drawPage(c.getContext('2d'), p, W, h)) continue;
+    const typed = drawPage(c.getContext('2d'), p, W, h);
+    // 手写直接画成矢量线条，打印出来不会糊
+    for (const v of [...ink.filter(v => v.k === 'hl'), ...ink.filter(v => v.k !== 'hl')]) {
+      const n = parseInt(v.c.slice(1), 16), hl = v.k === 'hl';
+      pg.drawSvgPath(pathOf(v), { x: b.x, y: b.y + b.height, scale: b.width / UNIT, color: rgb((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255), opacity: hl ? HL : 1, blendMode: hl ? BlendMode.Multiply : BlendMode.Normal });
+    }
+    if (ink.length || typed) onStep?.(++done);
+    if (!typed) continue;
     const blob = await new Promise(r => c.toBlob(r, 'image/png')); c.width = c.height = 0;
     pg.drawImage(await d.embedPng(await blob.arrayBuffer()), { x: b.x, y: b.y, width: b.width, height: b.height });
-    onStep?.(++done);
   }
   return new Blob([await d.save()], { type: 'application/pdf' });
 }

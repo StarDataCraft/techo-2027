@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>2027手帐</title>
-<meta name="claude:search" content="2027 电子手帐的网页版。导入自己买到的手帐 PDF，就能在手机或电脑上直接填写：自动翻到今天，翻开就是原来的页面，点一下放大，直接写在格子里，内容自动保存在本机，可备份和导出 PDF。深蓝星空导入页，手帐原样页面。">
+<meta name="claude:search" content="2027 电子手帐的网页版。导入自己买到的手帐 PDF，就能在手机或电脑上直接填写：自动翻到今天，翻开就是原来的页面，点一下放大，直接打字、打勾或手写在格子里，内容自动保存在本机，可备份和导出 PDF。深蓝星空导入页，手帐原样页面。">
 <meta name="description" content="导入手帐，打开就是今天。不用装 App，点格子就能写。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14224f">
@@ -46,12 +46,19 @@
     <button id="title" aria-label="打开目录"><b id="tName"></b><span id="tNo"></span></button>
     <button id="next" class="ic" aria-label="下一页"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   </header>
-  <main id="stage" tabindex="-1"><div id="paper"><div id="ink"></div></div></main>
+  <main id="stage" tabindex="-1"><div id="paper"><div id="ink"></div><svg id="strokes" aria-hidden="true"><g id="inkg"></g><rect id="aim" style="display:none"/></svg></div></main>
+  <canvas id="live" hidden aria-hidden="true"></canvas>
   <div id="tip" hidden><span></span><button>知道了</button></div>
   <div id="tools">
     <button id="zoom"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span>放大</span></button>
+    <button id="draw"><svg viewBox="0 0 24 24"><path d="M3 17c3-7 5-9 6.500-8s-2 7 0 7.500 3-5.500 5-5-.5 5 1 5.500 3-1 5.500-3"/></svg><span>手写</span></button>
     <button id="pen"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg><span>随处写</span></button>
   </div>
+  <div id="padBox" hidden>
+    <div id="pad" role="img" aria-label="放大格：在这里写，字会缩小落进上面选中的格子"><canvas id="padBg"></canvas><svg id="padSvg" preserveAspectRatio="xMinYMin meet"><use id="padUse"/></svg><canvas id="padLive"></canvas></div>
+    <div id="padKeys"><button id="padBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>往左</span></button><button id="padLine"><svg viewBox="0 0 24 24"><path d="M19 5v8H6M10 9l-4 4 4 4"/></svg><span>下一格</span></button><button id="padNext"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><span>往右</span></button></div>
+  </div>
+  <div id="inkbar" role="toolbar" aria-label="手写工具" hidden></div>
   <input type="range" id="slide" min="1" step="1" aria-label="翻到第几页">
   <nav id="tabs">
     <button data-tab="today"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/><circle cx="12" cy="12" r="3.6"/></svg>今天</button>

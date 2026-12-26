@@ -161,6 +161,8 @@ function weeksOf(pages, at, m) {
 }
 
 /* ---------- 每页有哪些格子 ---------- */
+// 同一个星期分在两页上，写在页面空白处的东西要记住是哪一页
+export const pageTag = p => (p.type === 'week' ? p.days[0].day : '');
 export function pageScope(p) {
   if (p.type === 'week') return `w:${p.monday}`;
   if (p.type === 'month' || p.type === 'todo' || p.type === 'todo2') return `m:${p.of}${p.type === 'month' ? '' : ':' + p.type}`;

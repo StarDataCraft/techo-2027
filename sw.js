@@ -1,6 +1,6 @@
 // 离线也能打开。改了网站内容后不用动这里：联网时总会先取最新的
 const V = 'techo-1';
-const SHELL = ['./', './css/app.css', './js/app.js', './js/config.js', './js/store.js', './js/pdf.js', './js/planner.js', './js/templates.js', './js/export.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './icon-192.png', './manifest.webmanifest'];
+const SHELL = ['./', './css/app.css', './js/app.js', './js/config.js', './js/store.js', './js/pdf.js', './js/planner.js', './js/templates.js', './js/export.js', './js/ink.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './icon-192.png', './manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('techo-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
