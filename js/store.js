@@ -71,7 +71,8 @@ export async function restoreBackup(text) {
   for (const [k, e] of list) entries.set(k, e);
   // whole：这台设备上写过的，那份备份里全都有
   const whole = [...entries].every(([k, e]) => !filled(e) || b.entries[k]?.u >= e.u);
-  return { n: list.filter(([, e]) => filled(e)).length, whole, at: Date.parse(b.savedAt) || 0 };
+  const got = list.filter(([, e]) => filled(e)), pens = got.filter(([k]) => k.includes('|ink.')).length;
+  return { n: got.length - pens, pens, whole, at: Date.parse(b.savedAt) || 0 };
 }
 export async function wipeAll() {
   await run('kv', 'readwrite', s => s.clear()); await run('entries', 'readwrite', s => s.clear()); entries.clear();

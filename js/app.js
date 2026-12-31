@@ -79,7 +79,7 @@ $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if
 async function restore(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    const r = await S.restoreBackup(await f.text()), msg = r.n ? `找回了 ${r.n} 处内容` : '这份备份里的内容，这里都已经有了';
+    const r = await S.restoreBackup(await f.text()), got = [r.n && `${r.n} 处内容`, r.pens && `${r.pens} 笔手写`].filter(Boolean).join('、'), msg = got ? `找回了 ${got}` : '这份备份里的内容，这里都已经有了';
     if (r.whole) { prefs.backupU = S.unsaved().top; prefs.backupAt = Math.max(r.at, prefs.backupAt || 0) || Date.now(); savePrefs(); }
     if (map) { closeSheet(); refresh(); ink.refresh(); toast(msg); remind(); } else { $('found').textContent = `${msg}。再选手帐文件，就会回到原来的格子里。`; $('found').hidden = false; fail(''); }
   } catch { const m = /\.pdf$/i.test(f.name) ? '这是 PDF，不是备份。请选名字里有“备份”的那个文件。' : '这不是手帐的备份文件。请选名字里有“备份”的那个文件。'; map ? toast(m) : fail(m); }
