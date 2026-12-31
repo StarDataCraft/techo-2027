@@ -15,6 +15,7 @@ const wide = () => innerWidth >= 900 && innerHeight > 480;
 const flat = () => innerHeight <= 480 && innerWidth >= 540; // 手机横过来。只看高度不行：安卓弹出键盘时页面也会变矮
 if (isIOS) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1'; // 只是不让 iOS 点输入框时自动放大，双指缩放照常
 
+const BK = 'application/json,.json,text/plain,.txt'; // 安卓不加限制：微信存下来的文件常被改成 .txt.1，加了会选不中
 let map, chs = [], pn = 1, zoom = 1, placing = null, prefs = {}, pdfBuf = null;
 
 /* ---------- 小工具 ---------- */
@@ -24,10 +25,9 @@ function toast(msg, act, fn) {
   if (act) t.append(el('button', { textContent: act, onclick: () => { t.classList.remove('show'); fn(); } }));
   t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), act ? 6000 : 3200);
 }
-let edits = 0, lastKey = '', failed = false, saveNo = 0;
+let failed = false, saveNo = 0;
 const state = t => { const e = $('saved'); if (e) { e.textContent = t; e.classList.toggle('bad', failed); } };
 async function put(k, v) {
-  if (k !== lastKey) { lastKey = k; edits++; S.setKV('edits', edits).catch(() => {}); }
   const mine = ++saveNo; state('正在保存…');
   try { await S.put(k, v); failed = false; if (mine === saveNo) state('已保存'); }
   catch { failed = true; state('没有保存成功'); toast('这次没有保存成功，可能是手机空间不够了'); }
@@ -37,10 +37,10 @@ async function saveFile(blob, name) {
   if (window.claude) return toast('预览版不能存文件，正式网址里可以'), false;
   const f = new File([blob], name, { type: blob.type });
   if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [f] })) {
-    try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+    try { await navigator.share({ files: [f] }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return false; }
   }
   const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'saved';
 }
 
 /* ---------- 导入页 ---------- */
@@ -78,10 +78,13 @@ async function importPdf(file) {
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPdf(f); };
 async function restore(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const n = await S.restoreBackup(await f.text()); toast(map ? `已恢复 ${n} 处内容` : `已恢复 ${n} 处内容，再导入手帐就能看到`); if (map) { closeSheet(); refresh(); ink.refresh(); } }
-  catch { toast('这不是手帐的备份文件'); }
+  try {
+    const r = await S.restoreBackup(await f.text()), msg = r.n ? `找回了 ${r.n} 处内容` : '这份备份里的内容，这里都已经有了';
+    if (r.whole) { prefs.backupU = S.unsaved().top; prefs.backupAt = Math.max(r.at, prefs.backupAt || 0) || Date.now(); savePrefs(); }
+    if (map) { closeSheet(); refresh(); ink.refresh(); toast(msg); remind(); } else { $('found').textContent = `${msg}。再选手帐文件，就会回到原来的格子里。`; $('found').hidden = false; fail(''); }
+  } catch { const m = /\.pdf$/i.test(f.name) ? '这是 PDF，不是备份。请选名字里有“备份”的那个文件。' : '这不是手帐的备份文件。请选名字里有“备份”的那个文件。'; map ? toast(m) : fail(m); }
 }
-$('restore0').onchange = restore;
+$('restore0').onchange = restore; if (!/Android/.test(ua)) $('restore0').accept = BK;
 
 /* ---------- 翻页：和原来的 PDF 一样的顺序，一次一整页 ---------- */
 const N = () => map.pages.length, page = () => map.pages[pn - 1];
@@ -91,8 +94,9 @@ function start(m, at) {
   const t = findToday(chs, new Date());
   go(t.g ? t.g.panels[t.i].page.n : at || 1);
   if (!prefs.tipped) { $('tip').hidden = false; $('tip').firstElementChild.textContent = wide() ? '点格子就能写，按左右方向键翻页。' : '左右滑动翻页。点一下放大，再点格子就能写。'; }
+  remind();
 }
-$('tip').lastElementChild.onclick = () => { $('tip').hidden = true; prefs.tipped = 1; savePrefs(); };
+$('tip').lastElementChild.onclick = () => { $('tip').hidden = true; prefs.tipped = 1; savePrefs(); remind(); };
 function go(n) {
   pn = Math.max(1, Math.min(N(), n)); placing = null; zoom = 1; turnPage(); S.setKV('at', pn).catch(() => {});
 }
@@ -237,7 +241,6 @@ async function turnPage() {
   try { const v = (await getDoc().getPage(pn)).getViewport({ scale: 1 }); aspect = v.width / v.height; } catch { return; }
   if (me !== turn) return;
   layout(1); $('stage').scrollTop = $('stage').scrollLeft = 0; refresh(); ink.turned(); paint();
-  if (edits > 40 && Date.now() - (prefs.backupAt || prefs.since || Date.now()) > 7 * 864e5 && !turnPage.told) { turnPage.told = 1; toast('有一阵子没备份了，存一份更放心', '备份', backup); }
 }
 let paintNo = 0;
 async function paint() {
@@ -314,7 +317,7 @@ function lift() {
 }
 addEventListener('resize', () => { if (openId) lift(); });
 window.visualViewport?.addEventListener('resize', lift); window.visualViewport?.addEventListener('scroll', lift);
-addEventListener('visibilitychange', () => { if (document.hidden) flush?.(); }); addEventListener('pagehide', () => flush?.());
+addEventListener('visibilitychange', () => { if (document.hidden) flush?.(); else if (map) remind(); }); addEventListener('pagehide', () => flush?.());
 const head = (t, x = '完成') => el('header', {}, el('h2', { id: 'shTitle', textContent: t }), x === '完成' ? el('span', { id: 'saved' }) : '', el('button', { className: 'x', textContent: x, onclick: () => closeSheet() }));
 let showing = null;
 function showField(key) {
@@ -396,22 +399,53 @@ function openToc() {
   const ot = chs.filter(g => g.kind === 'other' && !ms.some(m => m.month === g.month)); if (ot.length) kids.push(el('h3', { textContent: '其他' }), el('div', { className: 'tocrow' }, ...ot.map(g => btn(g))));
   $('toc').replaceChildren(...kids); openSheet('toc'); $('toc').querySelector('.now')?.scrollIntoView({ block: 'center' });
 }
+/* 备份：存到买家自己的网盘。写了新内容、隔几天还没存，打开时提醒 */
+const DAY = 864e5, days = t => Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / DAY);
+const ago = t => { const d = days(t); return d < 1 ? '今天' : d === 1 ? '昨天' : `${d} 天前`; };
+const lastU = () => prefs.backupU ?? prefs.backupAt ?? 0;
+function remind() {
+  const r = S.unsaved(lastU()), late = r.n > 0 && days(r.from) >= (prefs.backupAt ? 3 : 1);
+  document.querySelector('[data-tab=more]').classList.toggle('dot', late);
+  const show = late && !(prefs.later > Date.now()) && !openId;
+  $('remind').hidden = !show; if (!show) return;
+  $('tip').hidden = true;
+  $('remText').textContent = prefs.backupAt ? `上次备份：${ago(prefs.backupAt)}。之后又写了新内容。` : '写的内容还没有备份过。手机丢了、坏了就找不回来。';
+}
+$('remLater').onclick = () => { prefs.later = new Date().setHours(24, 0, 0, 0); savePrefs(); remind(); };
+$('remGo').onclick = () => backup();
 async function backup() {
-  if (await saveFile(new Blob([S.makeBackup(CONFIG.year)], { type: 'application/json' }), `${CONFIG.name}-备份-${iso(new Date())}.json`)) { prefs.backupAt = Date.now(); edits = 0; S.setKV('edits', 0).catch(() => {}); savePrefs(); toast('备份好了，建议再存一份到网盘或电脑'); if (openId === 'more') openMore(); }
+  flush?.(); const now = new Date(), top = S.unsaved().top, two = n => String(n).padStart(2, '0');
+  // 用 .txt：安卓的分享菜单不收 .json
+  const how = await saveFile(new Blob([S.makeBackup(CONFIG.year)], { type: 'text/plain' }), `${CONFIG.name}-备份-${iso(now)}-${two(now.getHours())}${two(now.getMinutes())}.txt`);
+  if (!how) return;
+  prefs.backupAt = +now; prefs.backupU = top; delete prefs.later; savePrefs(); remind(); if (openId === 'more') openMore();
+  toast(how === 'shared' ? '备份交给你选的 App 了，去看一眼有没有存好' : '备份存到“下载”里了，再放一份到网盘或微信更稳');
+}
+function openMove() {
+  const li = (t, d, ...k) => el('li', {}, t, el('small', { textContent: d }), ...k), url = location.origin + location.pathname;
+  const copy = el('button', { className: 'btn', textContent: '复制网址', onclick: async () => { try { await navigator.clipboard.writeText(url); copy.textContent = '已复制'; } catch { copy.textContent = url; } } });
+  $('sheet').replaceChildren(head('换手机、换平板', '关闭'), el('p', { textContent: '先在这台旧设备上存一份备份，再到新设备上打开。' }), el('ol', { className: 'move' },
+    li('在这台设备上存一份备份', '选微信的“文件传输助手”，或者 iCloud、百度网盘。', el('button', { className: 'btn main', textContent: '存一份备份', onclick: backup })),
+    li('新设备上打开这个网址', 'iPhone、iPad 先“添加到主屏幕”，再从桌面图标打开。', copy),
+    li('把两个文件存到新设备', '买到的手帐 PDF，和刚才那份备份。'),
+    li('先点“找回写过的内容”选备份，再选手帐', '写过的字、打的勾和手写，都会回到原来的格子里。')));
+  openSheet('sheet');
 }
 function openMore() {
   const item = (t, d, fn, cls = '') => el('button', { onclick: fn, className: cls }, t, el('small', { textContent: d }));
   const pick = (t, d, accept, fn) => el('label', {}, t, el('small', { textContent: d }), el('input', { type: 'file', accept, onchange: fn }));
-  const all = [...S.entries].filter(([, e]) => S.filled(e)), pens = all.filter(([k]) => k.includes('|ink.')).length, n = all.length - pens;
+  const all = [...S.entries].filter(([, e]) => S.filled(e)), pens = all.filter(([k]) => k.includes('|ink.')).length, n = all.length - pens, fresh = S.unsaved(lastU()).n;
   $('more').replaceChildren(head('更多', '关闭'), el('div', { className: 'list' },
-    item('备份我写的内容', prefs.backupAt ? `上次备份：${new Date(prefs.backupAt).toLocaleDateString('zh-CN')}` : `现在有 ${n} 处内容${pens ? `、${pens} 笔手写` : ''}。换手机、清理浏览器之前一定要备份。`, backup),
-    pick('从备份恢复', '换了设备：先导入手帐，再选备份文件。', 'application/json,.json', restore),
+    item('备份我写的内容', `点一下，存到微信、iCloud 或网盘。${prefs.backupAt ? `上次备份：${ago(prefs.backupAt)}${fresh ? '，之后又写了新内容' : '，没有新内容'}。` : `现在有 ${n} 处内容${pens ? `、${pens} 笔手写` : ''}，还没备份过。`}`, backup),
+    item('换手机、换平板', '跟着四步做，写过的都带过去。', openMove),
+    pick('从备份恢复', '选名字里有“备份”的文件。这台设备上更新的内容会保留。', /Android/.test(ua) ? '' : BK, restore),
     item('导出写好的 PDF', '把写的内容印在手帐上，存成一份新 PDF，可以打印。', doExport),
     ...(chapter(pn).guide ? [item('这一页怎么写', chapter(pn).guide, () => closeSheet())] : []),
     item(prefs.mark ? '不标出能写的格子' : '标出能写的格子', prefs.mark ? '现在能写的地方有一层淡蓝色。' : '平时保持原样，需要时用淡蓝色显示哪里能写。', () => { prefs.mark = !prefs.mark; savePrefs(); closeSheet(); buttons(); }),
     pick('换一份手帐文件', '比如卖家更新了版本。写过的内容会保留。', 'application/pdf,.pdf', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); welcome(); importPdf(f); } }),
     item('全部删除', '删掉这台设备上的手帐和写过的内容。', wipe, 'danger')),
-    el('p', { style: 'margin-top:16px', textContent: '手帐和内容只存在这台设备的浏览器里，不会上传，也不会自动同步到别的设备。' }));
+    el('p', { style: 'margin-top:16px', textContent: '手帐和内容只存在这台设备的浏览器里，不会上传，也不会自动同步到别的设备。' }),
+    isIOS && !standalone ? el('p', { textContent: '你现在是在 Safari 这类浏览器里打开的。Safari 可能会清掉连续 7 天没打开的网站内容，所以最好“添加到主屏幕”，从桌面图标用。桌面图标里要重新导入手帐，写过的内容用备份带过去。' }) : '');
   openSheet('more');
 }
 function wipe() {
@@ -436,7 +470,7 @@ if (/MicroMessenger|QQ\/|Weibo|XiaoHongShu|xhsdiscover|aweme|BytedanceWebview|Al
 document.title = CONFIG.name;
 (async () => {
   try {
-    await S.loadEntries(); Object.assign(prefs, await S.getKV('prefs')); prefs.since ||= Date.now(); savePrefs(); edits = await S.getKV('edits') || 0;
+    await S.loadEntries(); Object.assign(prefs, await S.getKV('prefs')); prefs.since ||= Date.now(); savePrefs();
     const buf = await S.getKV('pdf'); if (!buf) return welcome();
     await openPdf(buf); let m = await S.getKV('map');
     if (!m || m.v !== MAP_VERSION) { m = await recognise(getDoc().numPages); await S.setKV('map', m).catch(() => {}); }

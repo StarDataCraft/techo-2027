@@ -57,13 +57,21 @@ export const filled = e => e && e.v !== '' && e.v !== null && e.v !== undefined 
 export function makeBackup(year) {
   return JSON.stringify({ app: 'techo', format: 1, year, savedAt: new Date().toISOString(), entries: Object.fromEntries(entries) });
 }
+// 上次备份之后有没有新写的：n 是几处，from 是最早一处的时间，top 是最新一处的时间（存备份时记下来）
+export function unsaved(since = 0) {
+  let n = 0, from = Infinity, top = 0;
+  for (const e of entries.values()) { if (e.u > top) top = e.u; if (e.u > since && (since || filled(e))) { n++; if (e.u < from) from = e.u; } }
+  return { n, from, top };
+}
 export async function restoreBackup(text) {
-  const b = JSON.parse(text);
+  const b = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (b.app !== 'techo' || !b.entries) throw new Error('not-a-backup');
   const list = Object.entries(b.entries).filter(([k, e]) => e && typeof e.u === 'number' && !(entries.get(k)?.u >= e.u));
   await run('entries', 'readwrite', s => { for (const [k, e] of list) s.put(e, k); });
   for (const [k, e] of list) entries.set(k, e);
-  return list.length;
+  // whole：这台设备上写过的，那份备份里全都有
+  const whole = [...entries].every(([k, e]) => !filled(e) || b.entries[k]?.u >= e.u);
+  return { n: list.filter(([, e]) => filled(e)).length, whole, at: Date.parse(b.savedAt) || 0 };
 }
 export async function wipeAll() {
   await run('kv', 'readwrite', s => s.clear()); await run('entries', 'readwrite', s => s.clear()); entries.clear();
